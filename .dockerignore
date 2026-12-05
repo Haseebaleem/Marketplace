@@ -1,0 +1,16 @@
+**/node_modules
+**/.next
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.local.example
+!.env.production.example
+backend/uploads
+backend/src/generated
+frontend/test-results
+frontend/playwright-report
+**/*.tsbuildinfo
+.git
+.github
+**/.DS_Store

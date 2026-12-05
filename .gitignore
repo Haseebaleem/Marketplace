@@ -69,6 +69,8 @@ web_modules/
 .env
 .env.*
 !.env.example
+!.env.local.example
+!.env.production.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
@@ -149,3 +151,14 @@ shared/dist/
 frontend/.next/
 *.local
 .DS_Store
+
+# Prisma 7 generated client
+backend/src/generated/
+
+# Playwright output
+frontend/test-results/
+frontend/playwright-report/
+
+# Vercel
+.vercel/
+backend/public/

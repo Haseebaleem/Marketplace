@@ -1,0 +1,36 @@
+name: Background jobs
+
+# On Vercel nothing runs on a timer, and the free plan's Vercel Cron runs
+# at most once a day. This workflow calls the API's job endpoint every
+# 10 minutes instead (email retries, payment reconciliation, expiring
+# unpaid orders). Free on public repositories.
+#
+# Repository secrets:
+#   API_URL      e.g. https://marketplace-api.vercel.app (no /api/v1)
+#   CRON_SECRET  same value as CRON_SECRET on the API
+# Without them the workflow does nothing.
+#
+# Note: GitHub pauses scheduled workflows after 60 days without commits.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Run API jobs
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "API_URL or CRON_SECRET not set: nothing to do."
+            exit 0
+          fi
+          curl -fsS --max-time 60 -H "Authorization: Bearer $CRON_SECRET" "${API_URL%/}/api/v1/internal/jobs"

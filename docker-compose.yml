@@ -1,0 +1,106 @@
+# Production-like stack: Postgres + Redis + API + web.
+#
+#   cp .env.production.example .env      # then fill in real values
+#   docker compose up -d db
+#   docker compose run --rm migrate      # migrations + categories + admin
+#   docker compose up -d api web
+#
+# Put a TLS-terminating reverse proxy (Caddy, Nginx, a cloud load balancer)
+# in front of ports 3000 and 4000.
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketplace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-marketplace}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Cache only: no persistence, bounded memory, least-recently-used eviction.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile, target: migrate }
+    profiles: ["tools"]
+    depends_on: { db: { condition: service_healthy } }
+    environment: &api-env
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-marketplace}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-marketplace}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -base64 48)}
+      FRONTEND_URL: ${FRONTEND_URL:?set FRONTEND_URL, e.g. https://shop.example.com}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASS: ${MAIL_PASS:-}
+      MAIL_SECURE: ${MAIL_SECURE:-false}
+      MAIL_FROM: ${MAIL_FROM:-Marketplace <no-reply@example.com>}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Platform Admin}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-moyasar}
+      MOYASAR_SECRET_KEY: ${MOYASAR_SECRET_KEY:-}
+      NAFATH_MODE: ${NAFATH_MODE:-elm}
+      NAFATH_BASE_URL: ${NAFATH_BASE_URL:-}
+      NAFATH_APP_ID: ${NAFATH_APP_ID:-}
+      NAFATH_APP_KEY: ${NAFATH_APP_KEY:-}
+      NAFATH_SERVICE: ${NAFATH_SERVICE:-}
+      IDENTITY_HASH_KEY: ${IDENTITY_HASH_KEY:-}
+      REDIS_URL: redis://redis:6379
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?set INTERNAL_API_KEY (openssl rand -base64 48)}
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile, target: runtime }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment: *api-env
+    volumes:
+      - uploads:/app/backend/uploads
+    ports:
+      - "127.0.0.1:4000:4000"
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL, e.g. https://api.example.com/api/v1}
+        NEXT_PUBLIC_SITE_URL: ${FRONTEND_URL}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+        NEXT_PUBLIC_COMPANY_NAME: ${COMPANY_NAME:-}
+        NEXT_PUBLIC_COMPANY_ADDRESS: ${COMPANY_ADDRESS:-}
+        NEXT_PUBLIC_CR_NUMBER: ${CR_NUMBER:-}
+        NEXT_PUBLIC_VAT_NUMBER: ${VAT_NUMBER:-}
+        NEXT_PUBLIC_ECOMMERCE_AUTH_URL: ${ECOMMERCE_AUTH_URL:-}
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      # Server components reach the API over the internal network.
+      API_INTERNAL_URL: http://api:4000/api/v1
+      # Lets server-side rendering past the API's per-IP rate limit.
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  db-data:
+  uploads:
