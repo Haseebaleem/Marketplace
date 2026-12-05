@@ -2,178 +2,85 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, ListChecks, PackageOpen, Wallet, Plus } from "lucide-react";
-import { fetchDashboard, type DashboardStats } from "@/lib/supplier-api";
-import { Button } from "@/components/ui/button";
+import { BadgeCheck, Boxes, ListChecks, PackageOpen, Plus, ShoppingBag, Wallet } from "lucide-react";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorAlert } from "@/components/common/ErrorAlert";
+import { PageHeader } from "@/components/common/PageHeader";
+import { StatCard } from "@/components/common/StatCard";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-
-const Stat = ({
-  label,
-  value,
-  icon: Icon,
-  sublabel,
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ComponentType<{ className?: string }>;
-  sublabel?: string;
-}) => (
-  <Card>
-    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-      <CardTitle className="text-sm font-medium text-muted-foreground">
-        {label}
-      </CardTitle>
-      <Icon className="h-4 w-4 text-muted-foreground" />
-    </CardHeader>
-    <CardContent>
-      <div className="text-2xl font-bold">{value}</div>
-      {sublabel && (
-        <p className="text-xs text-muted-foreground">{sublabel}</p>
-      )}
-    </CardContent>
-  </Card>
-);
-
-const RecentOrders = ({ data }: { data: DashboardStats["recentOrders"] }) => {
-  if (data.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent orders</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-muted-foreground">
-            No orders yet. Orders show up here once buyers start checking out.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent orders</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {data.map((order) => (
-          <div
-            key={order.id}
-            className="flex items-start justify-between border-b pb-3 last:border-b-0 last:pb-0"
-          >
-            <div>
-              <p className="text-sm font-medium">{order.orderNumber}</p>
-              <p className="text-xs text-muted-foreground">
-                {order.items.length} item{order.items.length === 1 ? "" : "s"} ·{" "}
-                {new Date(order.createdAt).toLocaleDateString()}
-              </p>
-            </div>
-            <span className="rounded-full bg-secondary px-2 py-1 text-xs font-medium">
-              {order.status}
-            </span>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  );
-};
+import { queryKeys } from "@/constants/query-keys";
+import { OrderStatusBadge } from "@/features/orders/components/OrderStatusBadge";
+import { supplierApi } from "@/features/supplier/services/supplierApi";
+import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { useI18n } from "@/i18n/I18nProvider";
 
 export default function SupplierDashboardPage() {
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["supplier", "dashboard"],
-    queryFn: fetchDashboard,
-  });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: queryKeys.supplierDashboard, queryFn: supplierApi.dashboard });
+  const { user } = useCurrentUser();
+  const { t, tp, sar, date } = useI18n();
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Your store at a glance.
-          </p>
+      <PageHeader
+        title={t("Dashboard")}
+        description={t("Your store at a glance.")}
+        actions={<ButtonLink href="/supplier/products/new" variant="brand"><Plus /> {t("New product")}</ButtonLink>}
+      />
+      {user && !user.identityVerified && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/40 bg-warning/10 p-4">
+          <div className="flex items-start gap-3">
+            <BadgeCheck className="mt-0.5 size-5 shrink-0 text-warning" />
+            <div>
+              <p className="font-semibold">{t("Verify your identity to start selling")}</p>
+              <p className="text-sm text-muted-foreground">{t("Saudi e-commerce rules require sellers to verify with Nafath before listing products. It takes about a minute.")}</p>
+            </div>
+          </div>
+          <ButtonLink href="/supplier/verification" size="sm">{t("Verify with Nafath")}</ButtonLink>
         </div>
-        <Button asChild>
-          <Link href="/supplier/products/new">
-            <Plus className="mr-2 h-4 w-4" /> New product
-          </Link>
-        </Button>
+      )}
+      <ErrorAlert error={error} fallback={t("Couldn't load the dashboard.")} action={<Button size="sm" variant="outline" onClick={() => refetch()}>{t("Retry")}</Button>} />
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label={t("Products")} icon={Boxes} tone="primary" loading={isLoading} value={data?.totalProducts ?? "–"} hint={data && t("{count} listed", { count: data.activeProducts })} href="/supplier/products" />
+        <StatCard label={t("Orders")} icon={ListChecks} tone="neutral" loading={isLoading} value={data?.totalOrders ?? "–"} href="/supplier/orders" />
+        <StatCard label={t("Waiting to ship")} icon={PackageOpen} tone={data?.pendingShipments ? "warning" : "success"} loading={isLoading} value={data?.pendingShipments ?? "–"} hint={t("Paid orders waiting on you")} href="/supplier/orders?status=PAID" />
+        <StatCard label={t("Revenue")} icon={Wallet} tone="brand" loading={isLoading} value={data ? sar(data.revenue.allTime) : "–"} hint={data && t("{amount} in the last 30 days", { amount: sar(data.revenue.last30Days) })} />
       </div>
 
-      {isLoading && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Card key={i}>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-4 w-4 rounded-full" />
-                </CardHeader>
-                <CardContent>
-                  <Skeleton className="h-8 w-16" />
-                  <Skeleton className="mt-2 h-3 w-32" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-32" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="flex items-start justify-between border-b pb-3 last:border-b-0 last:pb-0"
-                >
-                  <div className="space-y-1.5">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-3 w-48" />
-                  </div>
-                  <Skeleton className="h-6 w-16 rounded-full" />
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </>
-      )}
-
-      {isError && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
-            <p className="text-sm text-destructive">Failed to load dashboard.</p>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {data && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat
-              label="Products"
-              value={data.totalProducts}
-              icon={Boxes}
-              sublabel={`${data.activeProducts} active`}
-            />
-            <Stat label="Orders" value={data.totalOrders} icon={ListChecks} />
-            <Stat
-              label="Pending shipments"
-              value={data.pendingShipments}
-              icon={PackageOpen}
-            />
-            <Stat
-              label="Revenue"
-              value={`$${data.revenue.allTime}`}
-              icon={Wallet}
-              sublabel={`$${data.revenue.last30Days} last 30 days`}
-            />
-          </div>
-          <RecentOrders data={data.recentOrders} />
-        </>
-      )}
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle>{t("Recent orders")}</CardTitle>
+          <Link href="/supplier/orders" className="text-sm text-primary hover:underline">{t("View all")}</Link>
+        </CardHeader>
+        <CardContent>
+          {isLoading && <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
+          {data && data.recentOrders.length === 0 && (
+            <EmptyState icon={ShoppingBag} title={t("No orders yet")} description={t("Orders show up here once buyers start checking out.")} />
+          )}
+          {data && data.recentOrders.length > 0 && (
+            <ul className="divide-y">
+              {data.recentOrders.map((o) => {
+                const shipped = o.items.filter((i) => i.shippedAt).length;
+                return (
+                  <li key={o.id}>
+                    <Link href={`/supplier/orders/${o.id}`} className="flex items-center justify-between gap-3 py-3 hover:opacity-80">
+                      <div className="min-w-0">
+                        <p className="num text-sm font-medium">{o.orderNumber}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {tp(o.items.length, "{count} item", "{count} items")} · {t("{shipped}/{total} shipped", { shipped, total: o.items.length })} · {date(o.createdAt)}
+                        </p>
+                      </div>
+                      <OrderStatusBadge status={o.status} />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

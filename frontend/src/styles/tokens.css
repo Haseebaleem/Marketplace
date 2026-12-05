@@ -1,0 +1,93 @@
+/*
+ * Design tokens: the Marketplace "Lagoon" identity.
+ * Deep teal is the brand; the signature gradient runs teal -> aqua.
+ * Neutrals are cool slate with a hint of teal. Status colours sit on clearly
+ * separate hues (green / blue / amber / rose) so they never read as brand.
+ * Light is a crisp off-white workspace, dark is a deep sea-ink surface.
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: oklch(0.984 0.004 200);
+  --foreground: oklch(0.21 0.022 230);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.022 230);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.022 230);
+
+  --primary: oklch(0.5 0.1 192);              /* lagoon teal: white text passes AA */
+  --primary-foreground: oklch(0.99 0.004 192);
+  --brand: oklch(0.47 0.09 215);              /* deep sea blue-teal for text and badges */
+  --brand-glow: oklch(0.7 0.12 182);          /* aqua end of the gradient */
+  --brand-foreground: oklch(0.99 0.004 192);
+
+  --secondary: oklch(0.955 0.01 200);
+  --secondary-foreground: oklch(0.28 0.03 215);
+  --muted: oklch(0.963 0.007 200);
+  --muted-foreground: oklch(0.5 0.02 220);
+  --accent: oklch(0.948 0.02 192);
+  --accent-foreground: oklch(0.3 0.06 200);
+
+  --success: oklch(0.5 0.13 148);             /* leaf green, distinct from the teal brand */
+  --success-foreground: oklch(0.99 0 0);
+  --danger: oklch(0.54 0.2 18);               /* rose red */
+  --danger-foreground: oklch(0.99 0 0);
+  --warning: oklch(0.53 0.12 70);             /* amber, dark enough for text on light surfaces */
+  --warning-foreground: oklch(0.99 0 0);
+  --info: oklch(0.5 0.15 258);                /* cobalt */
+
+  --border: oklch(0.912 0.01 205);
+  --input: oklch(0.895 0.012 205);
+  --ring: oklch(0.55 0.1 192);
+
+  --sidebar: oklch(0.973 0.006 200);
+  --sidebar-foreground: oklch(0.3 0.025 220);
+  --sidebar-accent: oklch(0.935 0.026 192);
+
+  --brand-gradient: linear-gradient(135deg, var(--primary) 0%, var(--brand-glow) 100%);
+  --surface-glass: oklch(1 0 0 / 0.78);
+  --grid-line: oklch(0.5 0.1 192 / 0.07);
+  --shadow-elev: 0 1px 2px oklch(0.2 0.03 220 / 0.05), 0 8px 24px -12px oklch(0.2 0.03 220 / 0.14);
+}
+
+.dark {
+  --background: oklch(0.15 0.014 225);
+  --foreground: oklch(0.94 0.006 200);
+  --card: oklch(0.19 0.016 222);
+  --card-foreground: oklch(0.94 0.006 200);
+  --popover: oklch(0.205 0.018 222);
+  --popover-foreground: oklch(0.94 0.006 200);
+
+  --primary: oklch(0.74 0.12 188);
+  --primary-foreground: oklch(0.16 0.025 210);
+  --brand: oklch(0.8 0.1 200);
+  --brand-glow: oklch(0.82 0.12 175);
+  --brand-foreground: oklch(0.16 0.025 210);
+
+  --secondary: oklch(0.245 0.018 222);
+  --secondary-foreground: oklch(0.9 0.008 200);
+  --muted: oklch(0.23 0.016 222);
+  --muted-foreground: oklch(0.69 0.018 210);
+  --accent: oklch(0.27 0.035 200);
+  --accent-foreground: oklch(0.93 0.02 190);
+
+  --success: oklch(0.75 0.15 150);
+  --success-foreground: oklch(0.16 0.03 150);
+  --danger: oklch(0.71 0.17 18);
+  --danger-foreground: oklch(0.16 0.03 18);
+  --warning: oklch(0.81 0.13 78);
+  --warning-foreground: oklch(0.18 0.03 78);
+  --info: oklch(0.74 0.12 255);
+
+  --border: oklch(0.28 0.018 220);
+  --input: oklch(0.31 0.02 220);
+  --ring: oklch(0.74 0.12 188);
+
+  --sidebar: oklch(0.17 0.015 224);
+  --sidebar-foreground: oklch(0.86 0.01 205);
+  --sidebar-accent: oklch(0.26 0.035 198);
+
+  --surface-glass: oklch(0.19 0.016 222 / 0.72);
+  --grid-line: oklch(0.8 0.1 200 / 0.06);
+  --shadow-elev: 0 1px 2px oklch(0 0 0 / 0.3), 0 12px 32px -16px oklch(0 0 0 / 0.6);
+}

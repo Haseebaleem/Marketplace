@@ -1,0 +1,62 @@
+/* Small signature utilities used across the app. */
+
+@utility bg-brand-gradient {
+  background-image: var(--brand-gradient);
+}
+
+@utility text-brand-gradient {
+  background-image: var(--brand-gradient);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+/* Frosted surface for the top bars and floating panels. */
+@utility glass {
+  background: var(--surface-glass);
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+}
+
+@utility shadow-elev {
+  box-shadow: var(--shadow-elev);
+}
+
+/* Soft halo for highlighted surfaces (featured cards, the active plan). */
+@utility brand-glow {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--primary) 30%, transparent),
+    0 0 24px -6px color-mix(in oklab, var(--brand) 45%, transparent);
+}
+
+/* Tabular numbers for prices, totals and counts. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Faint grid behind the hero, auth and empty states. */
+@utility bg-grid {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+@utility live-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+
+/* Recharts: recessive grid and axes in the theme's inks (CSS beats SVG attributes). */
+.chart .recharts-cartesian-grid line { stroke: var(--border); }
+.chart .chart-tick,
+.chart .recharts-cartesian-axis-tick-value { fill: var(--muted-foreground); font-size: 11px; }
+.chart .chart-label { fill: var(--foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .chart-cursor { fill: var(--accent); opacity: 0.6; }
+.chart .recharts-surface:focus,
+.chart .recharts-wrapper:focus { outline: none; }

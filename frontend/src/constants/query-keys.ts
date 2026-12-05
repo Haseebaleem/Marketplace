@@ -1,0 +1,38 @@
+/** Every TanStack Query key in one place, so invalidation never misses a typo. */
+export const queryKeys = {
+  me: (token: string | null) => ["auth", "me", token] as const,
+  categories: ["categories"] as const,
+  config: ["config"] as const,
+  nafath: (id: string) => ["nafath", id] as const,
+
+  cart: ["cart"] as const,
+  wishlist: ["wishlist"] as const,
+  wishlistIds: ["wishlist", "ids"] as const,
+  myReviews: ["reviews", "mine"] as const,
+  product: (slug: string) => ["catalog", "product", slug] as const,
+  reviewEligibility: (productId: string) => ["reviews", "eligibility", productId] as const,
+  productReviews: (slug: string, params: object) => ["reviews", "product", slug, params] as const,
+  buyerProfile: ["buyer", "profile"] as const,
+  orders: ["orders"] as const,
+  orderList: (page: number, status: string) => ["orders", "list", page, status] as const,
+  order: (id: string) => ["orders", "detail", id] as const,
+
+  supplier: ["supplier"] as const,
+  supplierDashboard: ["supplier", "dashboard"] as const,
+  supplierProfile: ["supplier", "profile"] as const,
+  supplierProducts: (page: number) => ["supplier", "products", page] as const,
+  supplierProduct: (id: string) => ["supplier", "product", id] as const,
+  supplierOrders: (page: number, status: string) => ["supplier", "orders", page, status] as const,
+  supplierOrder: (id: string) => ["supplier", "order", id] as const,
+
+  admin: ["admin"] as const,
+  adminDashboard: ["admin", "dashboard"] as const,
+  adminUsers: (params: object) => ["admin", "users", params] as const,
+  adminProducts: (params: object) => ["admin", "products", params] as const,
+  adminOrders: (params: object) => ["admin", "orders", params] as const,
+  adminOrder: (id: string) => ["admin", "order", id] as const,
+  adminCategories: ["admin", "categories"] as const,
+  adminAudit: (params: object) => ["admin", "audit", params] as const,
+  adminReviews: (params: object) => ["admin", "reviews", params] as const,
+  adminMessages: (params: object) => ["admin", "messages", params] as const,
+};

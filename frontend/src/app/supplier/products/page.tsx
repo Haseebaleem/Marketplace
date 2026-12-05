@@ -1,222 +1,144 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit, Plus, Trash2 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
+import { Eye, EyeOff, MoreHorizontal, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { thumbUrl } from "@marketplace/shared";
-import {
-  deleteProduct,
-  fetchProducts,
-  updateProduct,
-  type ProductSummary,
-} from "@/lib/supplier-api";
-import { assetUrl } from "@/lib/env";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { EmptyState } from "@/components/common/EmptyState";
+import { ErrorAlert } from "@/components/common/ErrorAlert";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Pagination } from "@/components/common/Pagination";
+import { Badge } from "@/components/ui/badge";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-
-const ProductRow = ({
-  product,
-  onDelete,
-  onToggleActive,
-}: {
-  product: ProductSummary;
-  onDelete: () => void;
-  onToggleActive: () => void;
-}) => {
-  const cover = product.images[0];
-  const coverUrl = cover ? assetUrl(thumbUrl(cover.url)) : null;
-  return (
-    <Card>
-      <CardContent className="flex items-center gap-4 p-4">
-        <div className="h-16 w-16 flex-shrink-0 overflow-hidden rounded-md bg-muted">
-          {coverUrl ? (
-            <Image
-              src={coverUrl}
-              alt={product.name}
-              width={64}
-              height={64}
-              className="h-16 w-16 object-cover"
-              unoptimized
-            />
-          ) : (
-            <div className="h-full w-full" />
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate font-medium">{product.name}</p>
-            {!product.active && (
-              <span className="rounded bg-muted px-2 py-0.5 text-xs">
-                Inactive
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {product.category.name} · ${product.price} · {product.stock} in stock
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onToggleActive}
-          >
-            {product.active ? "Delist" : "Relist"}
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/supplier/products/${product.id}/edit`}>
-              <Edit className="h-4 w-4" />
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            onClick={onDelete}
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-};
+import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { assetUrl } from "@/config/env";
+import { queryKeys } from "@/constants/query-keys";
+import { supplierApi, type SupplierProduct } from "@/features/supplier/services/supplierApi";
+import { errorMessage } from "@/services/api-client";
+import { useI18n } from "@/i18n/I18nProvider";
 
 export default function SupplierProductsPage() {
   const [page, setPage] = useState(1);
-  const limit = 20;
+  const [toDelete, setToDelete] = useState<SupplierProduct | null>(null);
   const qc = useQueryClient();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["supplier", "products", page, limit],
-    queryFn: () => fetchProducts(page, limit),
+  const { t, sar } = useI18n();
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: queryKeys.supplierProducts(page),
+    queryFn: () => supplierApi.products(page),
+    placeholderData: (prev) => prev,
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteProduct,
-    onSuccess: (data) => {
-      toast.success(
-        data.mode === "hard"
-          ? "Product deleted permanently."
-          : "Product had orders — marked inactive instead.",
-      );
-      qc.invalidateQueries({ queryKey: ["supplier", "products"] });
-      qc.invalidateQueries({ queryKey: ["supplier", "dashboard"] });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: queryKeys.supplier });
+  };
+  const remove = useMutation({
+    mutationFn: (id: string) => supplierApi.deleteProduct(id),
+    onSuccess: (res) => {
+      toast.success(res.mode === "hard" ? t("Product deleted") : t("Product has orders, so it was delisted instead"));
+      setToDelete(null);
+      refresh();
     },
-    onError: (err: { message?: string }) =>
-      toast.error(err.message ?? "Could not delete"),
+    onError: (err) => toast.error(errorMessage(err)),
   });
-
-  const toggleMutation = useMutation({
-    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
-      updateProduct(id, { active }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["supplier", "products"] });
+  const toggle = useMutation({
+    mutationFn: (p: SupplierProduct) => supplierApi.updateProduct(p.id, { active: !p.active }),
+    onSuccess: (res) => {
+      toast.success(res.product.active ? t("Listed for buyers") : t("Delisted"));
+      refresh();
     },
+    onError: (err) => toast.error(errorMessage(err)),
   });
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Products</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage your listings.
-          </p>
-        </div>
-        <Button asChild>
-          <Link href="/supplier/products/new">
-            <Plus className="mr-2 h-4 w-4" /> New product
-          </Link>
-        </Button>
-      </div>
+      <PageHeader
+        title={t("Products")}
+        description={t("Manage your listings, stock and prices.")}
+        actions={<ButtonLink href="/supplier/products/new" variant="brand"><Plus /> {t("New product")}</ButtonLink>}
+      />
+      <ErrorAlert error={error} action={<Button size="sm" variant="outline" onClick={() => refetch()}>{t("Retry")}</Button>} />
 
-      {isLoading && (
-        <div className="space-y-3">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <Card key={i}>
-              <CardContent className="flex items-center gap-4 p-4">
-                <Skeleton className="h-16 w-16 flex-shrink-0" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-4 w-1/3" />
-                  <Skeleton className="h-3 w-1/2" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-9 w-16" />
-                  <Skeleton className="h-9 w-9" />
-                  <Skeleton className="h-9 w-9" />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+      {isLoading && <Card className="space-y-3 p-4">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-14 w-full" />)}</Card>}
 
       {data && data.data.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <p className="text-sm text-muted-foreground">
-              No products yet. Add your first one to get started.
-            </p>
-            <Button asChild>
-              <Link href="/supplier/products/new">
-                <Plus className="mr-2 h-4 w-4" /> New product
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <EmptyState icon={Package} title={t("No products yet")} description={t("Add your first product to start selling.")} action={<ButtonLink href="/supplier/products/new" size="sm"><Plus /> {t("New product")}</ButtonLink>} />
       )}
 
       {data && data.data.length > 0 && (
-        <div className="space-y-3">
-          {data.data.map((p) => (
-            <ProductRow
-              key={p.id}
-              product={p}
-              onDelete={() => {
-                if (
-                  window.confirm(
-                    `Delete "${p.name}"? This cannot be undone.`,
-                  )
-                ) {
-                  deleteMutation.mutate(p.id);
-                }
-              }}
-              onToggleActive={() =>
-                toggleMutation.mutate({ id: p.id, active: !p.active })
-              }
-            />
-          ))}
-        </div>
+        <Card className="overflow-hidden">
+          <Table>
+            <THead>
+              <TR>
+                <TH>{t("Product")}</TH>
+                <TH className="hidden md:table-cell">{t("Category")}</TH>
+                <TH className="text-end">{t("Price")}</TH>
+                <TH className="text-end">{t("Stock")}</TH>
+                <TH>{t("Status")}</TH>
+                <TH className="w-12"><span className="sr-only">{t("Actions")}</span></TH>
+              </TR>
+            </THead>
+            <TBody>
+              {data.data.map((p) => {
+                const cover = p.images[0] ? assetUrl(thumbUrl(p.images[0].url)) : null;
+                return (
+                  <TR key={p.id}>
+                    <TD>
+                      <div className="flex items-center gap-3">
+                        <div className="relative size-10 shrink-0 overflow-hidden rounded-md bg-muted">
+                          {cover && <Image src={cover} alt="" fill sizes="40px" className="object-cover" />}
+                        </div>
+                        <div className="min-w-0">
+                          <Link href={`/supplier/products/${p.id}/edit`} className="block max-w-[260px] truncate font-medium hover:underline">{p.name}</Link>
+                          {p.flagged && p.flagReason && <p className="max-w-[260px] truncate text-xs text-danger">{t("Hidden by admin: {reason}", { reason: p.flagReason })}</p>}
+                        </div>
+                      </div>
+                    </TD>
+                    <TD className="hidden text-muted-foreground md:table-cell">{t(p.category.name)}</TD>
+                    <TD className="num text-end"><bdi>{sar(p.price)}</bdi></TD>
+                    <TD className={`num text-end ${p.stock === 0 ? "text-danger" : ""}`}>{p.stock}</TD>
+                    <TD>
+                      {p.flagged ? <Badge tone="danger">{t("Hidden")}</Badge> : p.active ? <Badge tone="success">{t("Listed")}</Badge> : <Badge>{t("Delisted")}</Badge>}
+                    </TD>
+                    <TD>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("Actions for {name}", { name: p.name })} />}>
+                          <MoreHorizontal />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuItem href={`/supplier/products/${p.id}/edit`}><Pencil /> {t("Edit")}</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => toggle.mutate(p)}>
+                            {p.active ? <><EyeOff /> {t("Delist")}</> : <><Eye /> {t("Relist")}</>}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem danger onClick={() => setToDelete(p)}><Trash2 /> {t("Delete")}</DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </Card>
       )}
+      <Pagination pagination={data?.pagination} onPage={setPage} />
 
-      {data && data.pagination.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </Button>
-          <span className="text-sm text-muted-foreground">
-            Page {data.pagination.page} of {data.pagination.totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= data.pagination.totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(o) => !o && setToDelete(null)}
+        title={t("Delete “{name}”?", { name: toDelete?.name ?? "" })}
+        description={t("Products that already have orders are delisted instead, so order history stays intact.")}
+        confirmLabel={t("Delete")}
+        danger
+        loading={remove.isPending}
+        onConfirm={() => toDelete && remove.mutate(toDelete.id)}
+      />
     </div>
   );
 }

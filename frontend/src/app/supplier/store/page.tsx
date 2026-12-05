@@ -1,182 +1,119 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
-import { ImagePlus, Loader2 } from "lucide-react";
-import { fetchProfile, updateProfile } from "@/lib/supplier-api";
-import { assetUrl } from "@/lib/env";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/textarea";
+import { toast } from "sonner";
+import { ExternalLink, ImagePlus } from "lucide-react";
+import { z } from "zod";
+import { storeNameSchema } from "@marketplace/shared";
+import { PageHeader } from "@/components/common/PageHeader";
+import { TextField } from "@/components/forms/TextField";
+import { TextareaField } from "@/components/forms/TextareaField";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { assetUrl } from "@/config/env";
+import { shrinkImage } from "@/utils/shrinkImage";
+import { queryKeys } from "@/constants/query-keys";
+import { supplierApi } from "@/features/supplier/services/supplierApi";
+import { errorMessage } from "@/services/api-client";
+import { useI18n } from "@/i18n/I18nProvider";
 
-interface FormValues {
-  storeName: string;
-  description: string;
-}
+const schema = z.object({
+  storeName: storeNameSchema,
+  description: z.string().trim().max(2000, "Description must be at most 2000 characters"),
+});
+type Values = z.output<typeof schema>;
 
 export default function StoreProfilePage() {
   const qc = useQueryClient();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const { t } = useI18n();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [logo, setLogo] = useState<File | null>(null);
+  const preview = useMemo(() => (logo ? URL.createObjectURL(logo) : null), [logo]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  const { data: profile, isLoading } = useQuery({ queryKey: queryKeys.supplierProfile, queryFn: async () => (await supplierApi.profile()).profile });
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { storeName: "", description: "" } });
+  const { errors } = form.formState;
 
   useEffect(() => {
-    return () => {
-      if (logoPreview) URL.revokeObjectURL(logoPreview);
-    };
-  }, [logoPreview]);
+    if (profile) form.reset({ storeName: profile.storeName, description: profile.description ?? "" });
+  }, [profile, form]);
 
-  const profileQuery = useQuery({
-    queryKey: ["supplier", "profile"],
-    queryFn: fetchProfile,
-  });
-
-  const { register, handleSubmit, reset, formState } = useForm<FormValues>({
-    defaultValues: { storeName: "", description: "" },
-  });
-
-  useEffect(() => {
-    if (profileQuery.data) {
-      reset({
-        storeName: profileQuery.data.profile.storeName,
-        description: profileQuery.data.profile.description ?? "",
-      });
-    }
-  }, [profileQuery.data, reset]);
-
-  const mutation = useMutation({
-    mutationFn: (values: FormValues) =>
-      updateProfile({ storeName: values.storeName, description: values.description }, logoFile),
-    onSuccess: (data) => {
-      toast.success(
-        data.changed.length > 0
-          ? `Saved (${data.changed.join(", ")})`
-          : "No changes",
-      );
-      setLogoFile(null);
-      if (logoPreview) URL.revokeObjectURL(logoPreview);
-      setLogoPreview(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      qc.invalidateQueries({ queryKey: ["supplier", "profile"] });
+  const save = useMutation({
+    mutationFn: (v: Values) => supplierApi.updateProfile(v, logo),
+    onSuccess: (res) => {
+      toast.success(res.changed.length ? t("Store profile saved") : t("No changes to save"));
+      setLogo(null);
+      qc.setQueryData(queryKeys.supplierProfile, res.profile);
+      void qc.invalidateQueries({ queryKey: ["auth", "me"] });
     },
-    onError: (err: { message?: string }) =>
-      toast.error(err.message ?? "Could not save"),
+    onError: (err) => toast.error(errorMessage(err)),
   });
 
-  const currentLogo = assetUrl(profileQuery.data?.profile.logoUrl ?? null);
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-96 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  const currentLogo = preview ?? assetUrl(profile?.logoUrl);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Store</h1>
-        <p className="text-sm text-muted-foreground">
-          How buyers see your storefront.
-        </p>
-      </div>
-
-      <form onSubmit={handleSubmit((v) => mutation.mutate(v))} noValidate>
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        title={t("Store profile")}
+        description={t("How buyers see your storefront.")}
+        actions={profile && <ButtonLink href={`/stores/${profile.storeSlug}`} target="_blank" variant="outline" size="sm"><ExternalLink /> {t("View store")}</ButtonLink>}
+      />
+      <form onSubmit={form.handleSubmit((v) => save.mutate(v))} noValidate className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Public profile</CardTitle>
+            <CardTitle>{t("Public profile")}</CardTitle>
             <CardDescription>
-              Slug:{" "}
-              <span className="font-mono">
-                {profileQuery.data?.profile.storeSlug ?? "…"}
-              </span>{" "}
-              (auto-generated, not editable)
+              {t("Store URL:")} <bdi className="num text-foreground">/stores/{profile?.storeSlug}</bdi> {t("(set automatically)")}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-5">
             <div className="flex items-center gap-4">
-              <div className="h-20 w-20 overflow-hidden rounded-full border bg-muted">
-                {logoPreview ? (
-                  <Image
-                    src={logoPreview}
-                    alt="Logo preview"
-                    width={80}
-                    height={80}
-                    className="h-20 w-20 object-cover"
-                    unoptimized
-                  />
-                ) : currentLogo ? (
-                  <Image
-                    src={currentLogo}
-                    alt="Store logo"
-                    width={80}
-                    height={80}
-                    className="h-20 w-20 object-cover"
-                    unoptimized
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center text-muted-foreground">
-                    <ImagePlus className="h-6 w-6" />
-                  </div>
-                )}
+              <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl border bg-muted text-muted-foreground">
+                {/* eslint-disable-next-line @next/next/no-img-element -- blob: preview or uploaded logo */}
+                {currentLogo ? <img src={currentLogo} alt={t("Store logo")} className="size-full object-cover" /> : <ImagePlus className="size-6" />}
               </div>
-              <div className="space-y-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {logoFile ? "Change selection" : "Upload logo"}
-                </Button>
+              <div className="space-y-1.5">
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+                    {logo ? t("Choose another") : t("Upload logo")}
+                  </Button>
+                  {logo && <Button type="button" variant="ghost" size="sm" onClick={() => setLogo(null)}>{t("Undo")}</Button>}
+                </div>
+                <p className="text-xs text-muted-foreground">{t("JPG, PNG or WebP up to 5 MB. Saved with the form.")}</p>
                 <input
-                  ref={fileInputRef}
+                  ref={fileRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
+                  hidden
                   onChange={(e) => {
                     const file = e.target.files?.[0];
-                    if (!file) return;
-                    if (logoPreview) URL.revokeObjectURL(logoPreview);
-                    setLogoFile(file);
-                    setLogoPreview(URL.createObjectURL(file));
+                    e.target.value = "";
+                    // Logos are shown small: 800px is plenty and keeps the upload light.
+                    if (file) void shrinkImage(file, 800).then(setLogo);
                   }}
                 />
-                <p className="text-xs text-muted-foreground">
-                  JPG / PNG / WebP, up to 5 MB.
-                </p>
               </div>
             </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="storeName">Store name</Label>
-              <Input
-                id="storeName"
-                {...register("storeName", { required: "Store name is required" })}
-              />
-              {formState.errors.storeName && (
-                <p className="text-sm text-destructive">
-                  {formState.errors.storeName.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea id="description" rows={4} {...register("description")} />
-            </div>
+            <TextField name="storeName" label={t("Store name")} register={form.register} error={errors.storeName?.message} />
+            <TextareaField name="description" label={t("Description")} rows={4} optional register={form.register} error={errors.description?.message} />
           </CardContent>
         </Card>
-
-        <div className="mt-4 flex justify-end">
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {mutation.isPending ? "Saving…" : "Save changes"}
-          </Button>
+        <div className="flex justify-end">
+          <Button type="submit" loading={save.isPending} disabled={!form.formState.isDirty && !logo}>{t("Save changes")}</Button>
         </div>
       </form>
     </div>

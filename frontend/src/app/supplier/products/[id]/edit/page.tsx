@@ -1,338 +1,191 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { use, useEffect, useState } from "react";
 import Image from "next/image";
-import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
-import { Loader2, Trash2 } from "lucide-react";
-import type { CategoryNode } from "@marketplace/shared";
-import { thumbUrl } from "@marketplace/shared";
-import {
-  addProductImages,
-  fetchCategories,
-  fetchProduct,
-  removeProductImage,
-  updateProduct,
-} from "@/lib/supplier-api";
-import { assetUrl } from "@/lib/env";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/textarea";
-import { ImageUploader } from "@/components/image-uploader";
+import { toast } from "sonner";
+import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
+import { MAX_PRODUCT_IMAGES, productCreateBodySchema, thumbUrl } from "@marketplace/shared";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { EmptyState } from "@/components/common/EmptyState";
+import { PageHeader } from "@/components/common/PageHeader";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
+import { assetUrl } from "@/config/env";
+import { queryKeys } from "@/constants/query-keys";
+import { ImageUploader } from "@/features/supplier/components/ImageUploader";
+import { ProductFields } from "@/features/supplier/components/ProductFields";
+import { supplierApi, type ProductFields as Fields } from "@/features/supplier/services/supplierApi";
+import { errorMessage } from "@/services/api-client";
+import { useI18n } from "@/i18n/I18nProvider";
 
-interface FormValues {
-  name: string;
-  description: string;
-  categoryId: string;
-  price: string;
-  stock: string;
-  active: boolean;
-}
-
-const flattenCategories = (
-  nodes: CategoryNode[],
-  depth = 0,
-): Array<{ id: string; label: string }> =>
-  nodes.flatMap((n) => [
-    { id: n.id, label: `${"— ".repeat(depth)}${n.name}` },
-    ...flattenCategories(n.children, depth + 1),
-  ]);
-
-export default function EditProductPage() {
-  const params = useParams<{ id: string }>();
-  const router = useRouter();
+export default function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const qc = useQueryClient();
-  const [pendingImages, setPendingImages] = useState<File[]>([]);
-  const [uploaderResetKey, setUploaderResetKey] = useState(0);
+  const { t, tp } = useI18n();
+  const key = queryKeys.supplierProduct(id);
+  const [newImages, setNewImages] = useState<File[]>([]);
+  const [imageToRemove, setImageToRemove] = useState<string | null>(null);
 
-  const productQuery = useQuery({
-    queryKey: ["supplier", "product", params.id],
-    queryFn: () => fetchProduct(params.id),
-  });
-  const categoriesQuery = useQuery({
-    queryKey: ["categories"],
-    queryFn: fetchCategories,
-  });
-
-  const flatCategories = useMemo(
-    () => (categoriesQuery.data ? flattenCategories(categoriesQuery.data.categories) : []),
-    [categoriesQuery.data],
-  );
-
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<FormValues>({
-    defaultValues: {
-      name: "",
-      description: "",
-      categoryId: "",
-      price: "",
-      stock: "",
-      active: true,
-    },
+  const { data: product, isLoading, error } = useQuery({ queryKey: key, queryFn: async () => (await supplierApi.product(id)).product });
+  const form = useForm({
+    resolver: zodResolver(productCreateBodySchema),
+    defaultValues: { name: "", description: "", categoryId: "", price: "", stock: "" },
   });
 
   useEffect(() => {
-    if (productQuery.data) {
-      const p = productQuery.data.product;
-      reset({
-        name: p.name,
-        description: p.description,
-        categoryId: p.categoryId,
-        price: p.price,
-        stock: String(p.stock),
-        active: p.active,
-      });
-    }
-  }, [productQuery.data, reset]);
+    if (!product) return;
+    form.reset({ name: product.name, description: product.description, categoryId: product.categoryId, price: product.price, stock: String(product.stock) });
+  }, [product, form]);
 
-  const updateMutation = useMutation({
-    mutationFn: (values: FormValues) =>
-      updateProduct(params.id, {
-        name: values.name,
-        description: values.description,
-        categoryId: values.categoryId,
-        price: values.price,
-        stock: values.stock,
-        active: values.active,
-      }),
-    onSuccess: (data) => {
-      toast.success(
-        data.changed.length > 0
-          ? `Saved (${data.changed.join(", ")})`
-          : "No changes",
-      );
-      qc.invalidateQueries({ queryKey: ["supplier", "product", params.id] });
-      qc.invalidateQueries({ queryKey: ["supplier", "products"] });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: key });
+    void qc.invalidateQueries({ queryKey: queryKeys.supplier });
+  };
+  const onError = (err: unknown) => toast.error(errorMessage(err));
+
+  const save = useMutation({
+    mutationFn: (fields: Fields) => supplierApi.updateProduct(id, fields),
+    onSuccess: (res) => {
+      toast.success(res.changed.length ? t("Product saved") : t("No changes to save"));
+      refresh();
     },
-    onError: (err: { message?: string }) =>
-      toast.error(err.message ?? "Save failed"),
+    onError,
   });
-
-  const addImagesMutation = useMutation({
-    mutationFn: (files: File[]) => addProductImages(params.id, files),
+  const setActive = useMutation({
+    mutationFn: (active: boolean) => supplierApi.updateProduct(id, { active }),
+    onSuccess: (res) => {
+      toast.success(res.product.active ? t("Listed for buyers") : t("Delisted"));
+      refresh();
+    },
+    onError,
+  });
+  const addImages = useMutation({
+    mutationFn: () => supplierApi.addImages(id, newImages),
     onSuccess: () => {
-      toast.success("Images added");
-      setPendingImages([]);
-      setUploaderResetKey((k) => k + 1);
-      qc.invalidateQueries({ queryKey: ["supplier", "product", params.id] });
+      toast.success(t("Images added"));
+      setNewImages([]);
+      refresh();
     },
-    onError: (err: { message?: string }) =>
-      toast.error(err.message ?? "Upload failed"),
+    onError,
   });
-
-  const removeImageMutation = useMutation({
-    mutationFn: (imageId: string) => removeProductImage(params.id, imageId),
+  const removeImage = useMutation({
+    mutationFn: (imageId: string) => supplierApi.removeImage(id, imageId),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["supplier", "product", params.id] });
+      setImageToRemove(null);
+      refresh();
     },
-    onError: (err: { message?: string }) =>
-      toast.error(err.message ?? "Could not remove image"),
+    onError,
   });
 
-  if (productQuery.isLoading) {
+  if (isLoading) {
     return (
-      <div className="mx-auto max-w-2xl space-y-6">
-        <div className="space-y-2">
-          <Skeleton className="h-9 w-40" />
-          <Skeleton className="h-4 w-64" />
-        </div>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-24" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="space-y-2">
-                <Skeleton className="h-4 w-24" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      <div className="mx-auto max-w-3xl space-y-4">
+        <Skeleton className="h-10 w-56" />
+        <Skeleton className="h-96 w-full rounded-xl" />
       </div>
     );
   }
-  if (productQuery.isError || !productQuery.data) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
-          <p className="text-sm text-destructive">Could not load product.</p>
-          <Button variant="outline" size="sm" onClick={() => productQuery.refetch()}>
-            Retry
-          </Button>
-        </CardContent>
-      </Card>
-    );
+  if (error || !product) {
+    return <EmptyState title={t("Product not found")} description={errorMessage(error)} action={<ButtonLink href="/supplier/products" size="sm" variant="outline">{t("Back to products")}</ButtonLink>} />;
   }
 
-  const product = productQuery.data.product;
-  const existingImageCount = product.images.length;
+  const imageCount = product.images.length;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Edit product</h1>
-          <p className="text-sm text-muted-foreground">{product.name}</p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <Link href="/supplier/products" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="rtl:-scale-x-100 size-4" /> {t("Products")}
+      </Link>
+      <PageHeader
+        title={t("Edit product")}
+        description={product.name}
+        actions={
+          product.active && !product.flagged && (
+            <ButtonLink href={`/products/${product.slug}`} target="_blank" variant="outline" size="sm"><ExternalLink /> {t("View in shop")}</ButtonLink>
+          )
+        }
+      />
 
-      <form onSubmit={handleSubmit((v) => updateMutation.mutate(v))} noValidate>
+      {product.flagged && (
+        <div role="alert" className="rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          {product.flagReason ? t("An admin hid this product from the shop: {reason}", { reason: product.flagReason }) : t("An admin hid this product from the shop.")}
+        </div>
+      )}
+
+      <Card>
+        <CardContent className="flex items-center justify-between gap-4 pt-5">
+          <div>
+            <p className="text-sm font-medium">{t("Listed for buyers")}</p>
+            <p className="text-xs text-muted-foreground">{t("Delisted products stay in your catalogue but can't be bought.")}</p>
+          </div>
+          <Switch checked={product.active} disabled={setActive.isPending} onCheckedChange={(v) => setActive.mutate(v)} aria-label={t("Listed for buyers")} />
+        </CardContent>
+      </Card>
+
+      <form onSubmit={form.handleSubmit((v) => save.mutate(v))} noValidate className="space-y-4">
         <Card>
-          <CardHeader>
-            <CardTitle>Details</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" {...register("name", { required: "Name is required" })} />
-              {errors.name && <p className="text-sm text-destructive">{errors.name.message}</p>}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                rows={5}
-                {...register("description", { required: "Description is required" })}
-              />
-              {errors.description && (
-                <p className="text-sm text-destructive">{errors.description.message}</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="categoryId">Category</Label>
-              <select
-                id="categoryId"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                {...register("categoryId", { required: true })}
-              >
-                <option value="">Choose a category…</option>
-                {flatCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="price">Price (USD)</Label>
-                <Input
-                  id="price"
-                  type="number"
-                  step="0.01"
-                  {...register("price", { required: true })}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="stock">Stock</Label>
-                <Input id="stock" type="number" {...register("stock", { required: true })} />
-              </div>
-            </div>
-            <div className="flex items-center gap-3 pt-2">
-              <input
-                id="active"
-                type="checkbox"
-                className="h-4 w-4 rounded border border-input"
-                {...register("active")}
-              />
-              <Label htmlFor="active" className="cursor-pointer">
-                Listed for buyers
-              </Label>
-            </div>
+          <CardHeader><CardTitle>{t("Details")}</CardTitle></CardHeader>
+          <CardContent>
+            <ProductFields register={form.register} control={form.control} errors={form.formState.errors} />
           </CardContent>
         </Card>
-
-        <div className="mt-4 flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => router.push("/supplier/products")}
-          >
-            Back
-          </Button>
-          <Button type="submit" disabled={updateMutation.isPending}>
-            {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {updateMutation.isPending ? "Saving…" : "Save changes"}
-          </Button>
+        <div className="flex justify-end">
+          <Button type="submit" loading={save.isPending} disabled={!form.formState.isDirty}>{t("Save changes")}</Button>
         </div>
       </form>
 
       <Card>
         <CardHeader>
-          <CardTitle>Images</CardTitle>
+          <CardTitle>{t("Images")}</CardTitle>
           <CardDescription>
-            {existingImageCount} / 5 used. Removing the last image is not
-            allowed — add a new one first.
+            {t("{used} of {max} used.", { used: imageCount, max: MAX_PRODUCT_IMAGES })} {t("A product always keeps at least one image.")}
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          {product.images.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-              {product.images.map((img) => {
-                const url = assetUrl(thumbUrl(img.url));
-                return (
-                  <div
-                    key={img.id}
-                    className="group relative aspect-square overflow-hidden rounded-md border bg-muted"
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+            {product.images.map((img, i) => (
+              <div key={img.id} className="group relative aspect-square overflow-hidden rounded-lg border bg-muted">
+                <Image src={assetUrl(thumbUrl(img.url)) ?? ""} alt={t("Image {n}", { n: i + 1 })} fill sizes="140px" className="object-cover" />
+                {i === 0 && <span className="absolute bottom-1 start-1 rounded bg-background/90 px-1.5 py-0.5 text-[10px] font-medium">{t("Cover")}</span>}
+                {imageCount > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setImageToRemove(img.id)}
+                    className="absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-background/90 text-danger opacity-0 shadow-elev transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                    aria-label={t("Remove image {n}", { n: i + 1 })}
                   >
-                    {url && (
-                      <Image
-                        src={url}
-                        alt=""
-                        fill
-                        className="object-cover"
-                        unoptimized
-                      />
-                    )}
-                    <button
-                      type="button"
-                      className="absolute right-1 top-1 rounded-full bg-background/80 p-1 opacity-0 transition-opacity group-hover:opacity-100"
-                      onClick={() => {
-                        if (window.confirm("Remove this image?")) {
-                          removeImageMutation.mutate(img.id);
-                        }
-                      }}
-                      aria-label="Remove image"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {existingImageCount < 5 && (
-            <>
-              <ImageUploader
-                existingCount={existingImageCount}
-                onChange={setPendingImages}
-                resetKey={uploaderResetKey}
-              />
-              <Button
-                type="button"
-                disabled={pendingImages.length === 0 || addImagesMutation.isPending}
-                onClick={() => addImagesMutation.mutate(pendingImages)}
-              >
-                {addImagesMutation.isPending && (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Trash2 className="size-3" />
+                  </button>
                 )}
-                {addImagesMutation.isPending ? "Uploading…" : "Add selected"}
+              </div>
+            ))}
+          </div>
+          {imageCount < MAX_PRODUCT_IMAGES && (
+            <div className="space-y-3 border-t pt-4">
+              <ImageUploader files={newImages} onChange={setNewImages} existingCount={imageCount} />
+              <Button type="button" variant="outline" disabled={newImages.length === 0} loading={addImages.isPending} onClick={() => addImages.mutate()}>
+                {newImages.length ? tp(newImages.length, "Upload {count} image", "Upload {count} images") : t("Upload images")}
               </Button>
-            </>
+            </div>
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={imageToRemove !== null}
+        onOpenChange={(o) => !o && setImageToRemove(null)}
+        title={t("Remove this image?")}
+        confirmLabel={t("Remove")}
+        danger
+        loading={removeImage.isPending}
+        onConfirm={() => imageToRemove && removeImage.mutate(imageToRemove)}
+      />
     </div>
   );
 }
