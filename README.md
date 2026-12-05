@@ -1,15 +1,15 @@
 # Marketplace
 
-> Multi-vendor e-commerce platform with a 3-role system (Admin / Supplier / Buyer), concurrency-safe checkout, a per-supplier fulfilment pipeline, an admin moderation panel, and a monorepo with type-safe API contracts. Built with Next.js 16, React 19, TypeScript, Node.js, Express 5, PostgreSQL, and Prisma 7.
+> Multi-vendor e-commerce platform with a 3-role system (Admin / Supplier / Buyer), concurrency-safe checkout, per-store sub-orders with platform commission and seller payouts, ZATCA e-invoicing, an admin moderation panel, and a monorepo with type-safe API contracts. Built with Next.js 16, React 19, TypeScript, Node.js, Express 5, PostgreSQL, and Prisma 7.
 
 [![Status](https://img.shields.io/badge/Status-Feature_complete-brightgreen?style=flat-square)]()
-[![Tests](https://img.shields.io/badge/Tests-104_passing-brightgreen?style=flat-square)]()
+[![Tests](https://img.shields.io/badge/Tests-166_passing-brightgreen?style=flat-square)]()
 [![Node.js](https://img.shields.io/badge/Node.js-22.12+-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Prisma](https://img.shields.io/badge/Prisma-6.x-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Prisma](https://img.shields.io/badge/Prisma-7-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![License](https://img.shields.io/badge/License-All_rights_reserved-lightgrey.svg)](LICENSE)
 
 ---
 
@@ -18,6 +18,12 @@
 Marketplace is a multi-vendor e-commerce platform: suppliers open stores and list products, buyers browse, fill one cart from many stores and pay once, each supplier ships their own items, and admins moderate the whole thing.
 
 It is built for Saudi Arabia: the whole site (storefront, seller centre and admin console) is in Arabic with right-to-left layout and in English, prices are in Saudi riyals (with an optional US-dollar display), sellers verify their identity with **Nafath**, buyers pay with mada, Visa, Mastercard or Apple Pay through **Moyasar**, and the legal pages follow the Saudi E-Commerce Law and Personal Data Protection Law.
+
+### 🔗 Live demo
+
+**https://marketplace-web-mauve.vercel.app**
+
+The login page has one-click demo accounts: **Buyer** and **Seller** each cycle through three accounts on every click, and **Admin** fills the demo admin. Payments use a demo card (`4242 4242 4242 4242`), Nafath runs in sandbox mode, and ZATCA invoices are issued for every paid order. Every seller and admin page opens with a short guided tour; the **?** button in the top bar replays it. The demo runs on free hosting, so the first request after a quiet period can take a few seconds.
 
 Every roadmap phase is covered by an integration test suite that runs against a real PostgreSQL database. See [Known limitations](#-known-limitations) for what still needs a real-world contract or review.
 
@@ -33,6 +39,8 @@ Every roadmap phase is covered by an integration test suite that runs against a 
 - 🛒 Cart that re-validates every line (delisted, flagged, out of stock, supplier suspended) and blocks checkout until problems are fixed
 - 💳 Checkout with stock reserved atomically, then a mock card payment (with a test decline card)
 - 📦 Order history and order detail with a status timeline, per-item shipping and tracking numbers
+- 🏬 **One checkout, several stores:** an order from three stores shows as three parcels, each with its own number, status and tracking. The buyer confirms each parcel on arrival, and can drop one paid store's part before it starts (refunded for that part only)
+- 🧾 **ZATCA tax invoices:** a simplified tax invoice with a scannable QR code for every paid order, and a credit note for every cancelled or refunded part, printable or saved as PDF
 - ❌ Cancel before shipping (stock goes back on the shelf), confirm delivery when it arrives
 - 👤 Account page with a saved default address that pre-fills checkout
 - 🏠 Home page with best sellers, top rated, new arrivals, featured stores and real customer reviews
@@ -47,14 +55,18 @@ Every roadmap phase is covered by an integration test suite that runs against a 
 ### Suppliers
 - 📊 Dashboard: products, orders, pending shipments, revenue (all-time and 30 days)
 - 📦 Product CRUD with up to 5 images (Multer + Sharp → WebP + thumbnail)
-- 🚚 Orders containing their products, showing only their own lines and subtotal; ship with an optional tracking number
-- 🏬 Store profile with logo upload and a link to the public store
+- 🚚 Their own part of each order (a sub-order): start preparing, ship with an optional tracking number, or cancel their part with a reason (the buyer is refunded for it, stock comes back, other stores carry on)
+- 💰 **Earnings after the 10% platform commission**, shown per order and on the dashboard
+- 🏦 **Payouts:** balance ready to pay, money still in the return window, upcoming parts, refunds taken back, and payout history with bank references
+- 🏬 Store profile with logo upload, a link to the public store, and a validated Saudi IBAN (mod-97 checksum) for payouts
 
 ### Admins
 - 📈 Platform dashboard with Recharts: 30-day revenue, orders by status, top sellers
 - 👥 User management: search, filter, suspend / reinstate (with an emailed reason)
 - 🚩 Product moderation: flag (hides it and removes it from every cart), clear flag, remove
-- 🧾 Order management: any legal status transition, refunds with stock restoration
+- 🧾 Order management per store: move or refund one store's part, or the whole order when every open store can make the move; partial card refunds
+- 🏦 **Seller payouts:** balances per seller after commission, minus refunds of parts already paid out; record a bank transfer with its reference and the parts are marked paid out, under a lock so nothing is paid twice
+- 🧾 **E-invoice register:** every ZATCA invoice and credit note, searchable, printable, with UBL 2.1 XML download
 - 🗂️ Category management: create, rename, re-parent (cycle-safe), delete empty categories
 - 📜 Audit log viewer filtered by action, entity and date range, with IP and metadata
 - 💬 Review moderation: hide or restore reviews (hidden ones stop counting toward the rating)
@@ -67,10 +79,12 @@ Every roadmap phase is covered by an integration test suite that runs against a 
 - 💳 **Moyasar payments** (SAMA-licensed): hosted payment page with mada, Visa, Mastercard and Apple Pay. Every confirmation is re-fetched from Moyasar and checked for amount and currency; the gateway callback, a return-page check and a reconcile job settle each order exactly once. Cancelling or refunding a paid order refunds the card through Moyasar *before* the order changes state, and a payment that arrives for an order that's no longer payable is refunded automatically
 - ⚖️ **Saudi legal pages** in both languages: terms under the E-Commerce Law, a PDPL privacy policy, and a 7-day withdrawal policy with the law's exceptions. The footer shows the Commercial Registration and VAT numbers
 - ✉️ Every email (order updates, shipping, password reset, suspension) is bilingual and uses the recipient's language
+- 🧾 **ZATCA e-invoicing (Phase 1, generation):** simplified tax invoices (388) and credit notes (381) as UBL 2.1 XML with the TLV QR code (seller, VAT number, time, total, VAT), UUID, invoice counter (ICV) and hash chain (PIH), issued automatically and serialized with a Postgres advisory lock
 
 ### Platform
 - 🔐 JWT auth for three roles with role middleware; suspended accounts are blocked immediately
-- 🔄 Order state machine shared by backend and frontend
+- 🔄 Order state machine shared by backend and frontend; the parent order's status is derived from its stores' sub-orders
+- 🧭 **Guided tours** on every seller and admin page (24 pages), in Arabic and English: the page dims, each part is highlighted with what it does, and the tour starts on a first visit and replays from the top bar
 - ✉️ Email queue with a background processor (SMTP or log-only), retries and multi-instance safety
 - ⏰ Unpaid orders auto-cancel after 24 h and release their stock
 - 📜 Audit log entry, with IP, for every sensitive action
@@ -251,7 +265,7 @@ Or separately: `npm run dev:backend` and `npm run dev:frontend`. Open `http://lo
 |------|-------|----------|
 | Admin | `admin@marketplace.local` (or `SEED_ADMIN_EMAIL`) | `ChangeMe123!` (or `SEED_ADMIN_PASSWORD`) |
 | Supplier | `northwind@demo.local`, `urbanthreads@demo.local`, `homehearth@demo.local` | `Password123` |
-| Buyer | `buyer@demo.local` (has orders in every state), `buyer2@demo.local` | `Password123` |
+| Buyer | `buyer@demo.local` (has orders in every state), `buyer2@demo.local`, `usman@demo.local` | `Password123` |
 
 **Payments in development.** With `PAYMENT_PROVIDER=mock` (the default outside production) the order page shows a demo card form: any 16-digit number works, e.g. `4242 4242 4242 4242`, and `4000 0000 0000 0002` is always declined. To try the real flow, create a Moyasar account, set `PAYMENT_PROVIDER=moyasar` and a test secret key (`sk_test_…`) in `backend/.env`, and pay with the test cards from [Moyasar's testing guide](https://docs.moyasar.com/). For the payment callback to reach your laptop, expose the API (for example with a tunnel) and set `API_PUBLIC_URL`; without it, the order page still confirms the payment when the buyer returns from Moyasar.
 
@@ -309,6 +323,10 @@ All routes are under `/api/v1`. Errors use one envelope: `{ error, code, details
 | POST | `/orders/:id/pay` | Mock payment `{ cardNumber, expiry, cvc }` (only when `PAYMENT_PROVIDER=mock`) |
 | POST | `/orders/:id/cancel` | Cancel (PENDING or PAID) |
 | POST | `/orders/:id/confirm-delivery` | SHIPPED → DELIVERED |
+| POST | `/orders/:id/stores/:subOrderId/confirm-delivery` | One store's parcel arrived |
+| POST | `/orders/:id/stores/:subOrderId/cancel` | Drop one paid store's part before it starts (refunded) |
+| GET | `/orders/:id/invoices` | The order's ZATCA invoice and credit notes |
+| GET | `/orders/:id/invoices/:invoiceId` | One document with its QR code |
 | GET / PATCH | `/buyer/profile` | Name, phone, default address |
 | GET | `/wishlist`, `/wishlist/ids` | Saved products / just their ids |
 | PUT / DELETE | `/wishlist/:productId` | Save / unsave (idempotent) |
@@ -326,9 +344,13 @@ All routes are under `/api/v1`. Errors use one envelope: `{ error, code, details
 | GET / PATCH / DELETE | `/supplier/products/:id` | Detail / update / delete (soft if ordered) |
 | POST | `/supplier/products/:id/images` | Add images |
 | DELETE | `/supplier/products/:id/images/:imageId` | Remove an image |
-| GET | `/supplier/orders` | Orders containing my products |
-| GET | `/supplier/orders/:id` | My lines of one order |
-| POST | `/supplier/orders/:id/ship` | Ship my lines `{ trackingNumber? }` |
+| GET | `/supplier/orders` | My sub-orders, with sale and payout after commission |
+| GET | `/supplier/orders/:id` | My part of one order |
+| POST | `/supplier/orders/:id/process` | Start preparing |
+| POST | `/supplier/orders/:id/ship` | Ship my part `{ trackingNumber? }` |
+| POST | `/supplier/orders/:id/cancel` | Cancel my part `{ reason }`; the buyer is refunded for it |
+| GET | `/supplier/payouts` | Balance, upcoming parts and payout history |
+| GET | `/supplier/payouts/:id` | One payout and the parts it covered |
 
 ### Admin (role ADMIN)
 | Method | Endpoint | Description |
@@ -342,6 +364,11 @@ All routes are under `/api/v1`. Errors use one envelope: `{ error, code, details
 | GET | `/admin/orders` · `/admin/orders/:id` | List (`status`, `search`) / detail |
 | POST | `/admin/orders/:id/status` | `{ status, notes? }` — any legal transition except PAID |
 | POST | `/admin/orders/:id/refund` | Refund + restore stock |
+| POST | `/admin/orders/:id/stores/:subOrderId/status` · `/refund` | Move or refund one store's part |
+| GET / POST | `/admin/payouts` | Balances per seller / record a payout `{ supplierId, reference, note? }` |
+| GET | `/admin/payouts/history` · `/admin/payouts/:id` | Payout history / one payout |
+| GET | `/admin/invoices` · `/admin/invoices/:id` | Invoice register (`type`, `search`) / one document |
+| GET | `/admin/invoices/:id/xml` | UBL 2.1 XML download |
 | GET / POST | `/admin/categories` | List / create |
 | PATCH / DELETE | `/admin/categories/:id` | Rename or re-parent / delete if empty |
 | GET | `/admin/audit-logs` | `action`, `entityType`, `entityId`, `userId`, `from`, `to`, `page` |
@@ -444,7 +471,7 @@ npm run typecheck           # shared build + backend and frontend tsc
 
 The suite runs against a separate database (`marketplace_test` by default, or `TEST_DATABASE_URL`). It refuses to run against any database whose name doesn't end in `_test`, because every suite truncates all tables.
 
-**Backend: 118 tests across 13 suites:** serverless support (the jobs endpoint and its secret, image storage on Vercel Blob), the response cache (hits, invalidation on writes, no invalidation from cart writes or failed requests), auth and rate limiting, password change/reset and token revocation, reviews / wishlist / contact / order tracking, supplier products and images, public catalogue filters and visibility, cart validation, checkout (including concurrent oversell and deadlock tests), payments / cancellation / multi-vendor shipping / expiry, admin moderation / refunds / categories / audit log, the email queue (retries and concurrent processors), and the KSA suite: language preference and Arabic emails, Nafath sign-in and verification (one ID per account, single-use sessions, rejection), seller gating, and Moyasar payments against a stubbed gateway (amount/currency checks, idempotent settlement, refund-before-cancel, automatic refund of stray payments).
+**Backend: 146 tests across 15 suites:** sub-orders (splitting by store, commission, per-store fulfilment, cancel and refund), payouts and ZATCA invoices (IBAN checksum, return-window hold, clawback of refunds, QR decoding, hash chain), serverless support (the jobs endpoint and its secret, image storage on Vercel Blob), the response cache (hits, invalidation on writes, no invalidation from cart writes or failed requests), auth and rate limiting, password change/reset and token revocation, reviews / wishlist / contact / order tracking, supplier products and images, public catalogue filters and visibility, cart validation, checkout (including concurrent oversell and deadlock tests), payments / cancellation / multi-vendor shipping / expiry, admin moderation / refunds / categories / audit log, the email queue (retries and concurrent processors), and the KSA suite: language preference and Arabic emails, Nafath sign-in and verification (one ID per account, single-use sessions, rejection), seller gating, and Moyasar payments against a stubbed gateway (amount/currency checks, idempotent settlement, refund-before-cancel, automatic refund of stray payments).
 
 > `backend/scripts/acceptance-phase2.sh` is the original Phase 2 shell suite, kept for history. It **truncates `marketplace_dev`** — prefer `npm test`.
 
@@ -557,6 +584,9 @@ Password change and reset by email, session revocation, JWT hardening, productio
 ### ✅ Phase 10: Saudi Arabia
 Arabic/RTL across the whole site with an English switch, SAR pricing with VAT and a USD display, Nafath identity verification (sellers required, buyers optional, Nafath sign-in), Moyasar payments with refunds and reconciliation, bilingual emails, and KSA legal pages.
 
+### ✅ Phase 12: Sub-orders, payouts and e-invoicing
+One sub-order per store with a 10% commission snapshot, per-store fulfilment, cancellation and partial refunds; seller payouts with IBAN validation, return-window hold and clawbacks; ZATCA Phase 1 invoices and credit notes; guided tours on every seller and admin page.
+
 ### ✅ Phase 11: Performance
 Redis response cache for the catalogue with version-based invalidation, gzip, server-side rendering exempt from the per-IP rate limit, instant loading skeletons on every section (`loading.tsx`), and parallel data fetching on the browse page.
 
@@ -566,7 +596,8 @@ Redis response cache for the catalogue with version-based invalidation, gzip, se
 
 - **Nafath production adapter is unverified.** The sandbox flow is complete and tested, but Elm publishes the real API only to onboarded clients. `nafath.service.ts` has an `elm` adapter written to the commonly documented shape (marked in the code); check field names and endpoints against your Elm documentation before launch.
 - **Moyasar needs your account.** The integration is tested against a stubbed gateway; run a few payments and a refund with your own test key before going live. Apple Pay also needs domain verification in the Moyasar dashboard.
-- **No ZATCA e-invoicing.** Prices include VAT and order pages show it, but the platform doesn't issue ZATCA (Fatoora) e-invoices. Sellers who are VAT-registered must issue their own, or you add an e-invoicing provider.
+- **ZATCA Phase 2 isn't done.** Invoices are generated (Phase 1) with the QR code, UUID, counter and hash chain, but not signed or reported to Fatoora: that needs the marketplace's own CSID from ZATCA onboarding. The seller VAT and CR numbers default to ZATCA's sandbox examples; set `ZATCA_*` in `backend/.env`.
+- **Payouts are recorded, not sent.** The admin makes the bank transfer and records it; there's no bank API integration.
 - **Category and product names aren't translated.** The interface is fully Arabic, but data typed by admins and sellers (category names, product names and descriptions) appears as entered.
 - **Legal text is a starting point.** The Arabic and English terms, privacy and returns pages follow the E-Commerce Law and PDPL, but a Saudi lawyer should review them for your business.
 - **No refresh tokens, and the JWT lives in `localStorage`.** The CSP limits the damage of an XSS bug, but httpOnly cookies would remove it. Sessions are revoked on password change. Refresh-token rotation (see the companion [Auth-Boilerplate](https://github.com/Haseebaleem/Auth-Boilerplate)) is the next step.
@@ -580,7 +611,7 @@ Redis response cache for the catalogue with version-based invalidation, gzip, se
 
 ## 📄 License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file.
+© 2026 Haseeb Aleem. **All rights reserved.** The code is public so it can be read and evaluated; it may not be copied, reused or deployed without written permission. See [LICENSE](LICENSE).
 
 ---
 
