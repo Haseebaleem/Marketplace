@@ -1,18 +1,58 @@
-import path from "path";
-import fs from "fs/promises";
-import { randomUUID } from "crypto";
-import sharp from "sharp";
-import { ValidationError } from "./errors";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { del, put } from "@vercel/blob";
+import sharp, { type Metadata } from "sharp";
+import { ValidationError } from "./errors.js";
 
-export const UPLOADS_ROOT = path.resolve(__dirname, "..", "..", "uploads");
+// UPLOADS_DIR lets tests (and deployments with a mounted volume) put files
+// somewhere other than backend/uploads.
+export const UPLOADS_ROOT = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.resolve(import.meta.dirname, "..", "..", "uploads");
 export const PRODUCTS_DIR = path.join(UPLOADS_ROOT, "products");
 export const LOGOS_DIR = path.join(UPLOADS_ROOT, "logos");
 
 export const ALLOWED_FORMATS = new Set(["jpeg", "jpg", "png", "webp"]);
 
+/**
+ * Where uploads live. On Vercel the filesystem is read-only and per
+ * instance, so files go to Vercel Blob (BLOB_READ_WRITE_TOKEN set). The
+ * stored URL is the same either way ("/uploads/products/<id>.webp"): the
+ * frontend prefixes it with NEXT_PUBLIC_BACKEND_URL, which is the API in
+ * development and the Blob store's public URL on Vercel.
+ */
+export const usesBlobStorage = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+
 export const ensureDirs = async (): Promise<void> => {
+  if (usesBlobStorage()) return;
   await fs.mkdir(PRODUCTS_DIR, { recursive: true });
   await fs.mkdir(LOGOS_DIR, { recursive: true });
+};
+
+/** "/uploads/products/x.webp" -> path inside the uploads root, refusing anything that escapes it. */
+const keyFor = (url: string) => {
+  const key = url.replace(/^\/uploads\//, "");
+  if (!key || key.startsWith("/") || key.split("/").includes("..")) {
+    throw new Error("Refused an upload path outside the uploads directory");
+  }
+  return key;
+};
+
+const writeFile = async (url: string, data: Buffer) => {
+  const key = keyFor(url);
+  if (usesBlobStorage()) {
+    await put(`uploads/${key}`, data, {
+      access: "public",
+      contentType: "image/webp",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      // Names are random UUIDs and never reused: cache for a year.
+      cacheControlMaxAge: 31_536_000,
+    });
+    return;
+  }
+  await fs.writeFile(path.join(UPLOADS_ROOT, key), data);
 };
 
 interface ProcessOptions {
@@ -25,13 +65,11 @@ interface ProcessOptions {
 
 interface ProcessResult {
   url: string;
-  absPath: string;
   thumbUrl: string | null;
-  thumbAbsPath: string | null;
 }
 
 const verifyImage = async (buffer: Buffer) => {
-  let metadata: sharp.Metadata;
+  let metadata: Metadata;
   try {
     metadata = await sharp(buffer).metadata();
   } catch {
@@ -54,6 +92,7 @@ export const thumbPathFor = (url: string): string => {
   return `${base}-thumb${ext}`;
 };
 
+/** Re-encodes an upload to WebP (and a thumbnail) and stores it. */
 export const processImage = async ({
   buffer,
   outputDir,
@@ -63,55 +102,42 @@ export const processImage = async ({
 }: ProcessOptions): Promise<ProcessResult> => {
   await verifyImage(buffer);
 
-  const filename = `${randomUUID()}.webp`;
-  const absPath = path.join(outputDir, filename);
+  const folder = path.relative(UPLOADS_ROOT, outputDir).split(path.sep).join("/");
+  const url = `/uploads/${folder}/${randomUUID()}.webp`;
 
-  await sharp(buffer)
+  const main = sharp(buffer)
     .rotate() // honor EXIF orientation
     .resize({ width: maxWidth, withoutEnlargement: true })
     .webp({ quality: 85 })
-    .toFile(absPath);
+    .toBuffer();
+  const thumb = generateThumbnail
+    ? sharp(buffer).rotate().resize({ width: thumbnailWidth, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer()
+    : null;
 
-  const relative = path.relative(UPLOADS_ROOT, absPath).split(path.sep).join("/");
-  const url = `/uploads/${relative}`;
-
-  let thumbUrl: string | null = null;
-  let thumbAbsPath: string | null = null;
-  if (generateThumbnail) {
-    thumbAbsPath = thumbPathFor(absPath);
-    await sharp(buffer)
-      .rotate()
-      .resize({ width: thumbnailWidth, withoutEnlargement: true })
-      .webp({ quality: 80 })
-      .toFile(thumbAbsPath);
-    thumbUrl = thumbPathFor(url);
-  }
-
-  return { url, absPath, thumbUrl, thumbAbsPath };
+  await writeFile(url, await main);
+  const thumbUrl = thumb ? thumbPathFor(url) : null;
+  if (thumb && thumbUrl) await writeFile(thumbUrl, await thumb);
+  return { url, thumbUrl };
 };
 
-const safeUnlink = async (absPath: string) => {
+const removeFile = async (url: string) => {
+  const key = keyFor(url);
+  if (usesBlobStorage()) {
+    await del(`uploads/${key}`);
+    return;
+  }
   try {
-    await fs.unlink(absPath);
+    await fs.unlink(path.join(UPLOADS_ROOT, key));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-      throw err;
-    }
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
 };
 
 /**
- * Given a stored relative URL (e.g. "/uploads/products/abc.webp"), delete the
- * file from disk along with its -thumb variant if it exists. Errors other
- * than ENOENT propagate.
+ * Given a stored URL (e.g. "/uploads/products/abc.webp"), delete the file
+ * and its -thumb variant. Missing files are ignored.
  */
 export const deleteImageFiles = async (url: string): Promise<void> => {
-  const cleaned = url.replace(/^\/uploads\//, "");
-  // Defensive: refuse anything that would escape the uploads dir.
-  const target = path.resolve(UPLOADS_ROOT, cleaned);
-  if (!target.startsWith(UPLOADS_ROOT + path.sep)) {
-    throw new Error("Refused to delete file outside uploads directory");
-  }
-  await safeUnlink(target);
-  await safeUnlink(thumbPathFor(target));
+  await removeFile(url);
+  await removeFile(thumbPathFor(url));
 };

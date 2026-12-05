@@ -60,3 +60,35 @@ export class SuspendedAccountError extends AppError {
     super(message, "SUSPENDED_ACCOUNT", 403);
   }
 }
+
+export class InsufficientStockError extends AppError {
+  constructor(message: string, details?: ErrorDetail[]) {
+    super(message, "INSUFFICIENT_STOCK", 409, details);
+  }
+}
+
+export class InvalidTransitionError extends AppError {
+  constructor(message: string) {
+    super(message, "INVALID_TRANSITION", 409);
+  }
+}
+
+export class PaymentDeclinedError extends AppError {
+  constructor(message = "Payment was declined") {
+    super(message, "PAYMENT_DECLINED", 402);
+  }
+}
+
+/** The payment provider could not be reached or answered with an error. */
+export class PaymentGatewayError extends AppError {
+  constructor(message = "The payment service is unavailable. Please try again in a moment.") {
+    super(message, "PAYMENT_GATEWAY_ERROR", 502);
+  }
+}
+
+/** Sellers must confirm their identity through Nafath before selling. */
+export class IdentityVerificationRequiredError extends AppError {
+  constructor(message = "Verify your identity with Nafath before listing products") {
+    super(message, "IDENTITY_VERIFICATION_REQUIRED", 403);
+  }
+}

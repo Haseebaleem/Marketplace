@@ -1,23 +1,19 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "../generated/prisma/client.js";
 import type {
   ProductCreateBody,
   ProductUpdateBody,
 } from "@marketplace/shared";
-import { prisma } from "../config/prisma";
+import { prisma } from "../config/prisma.js";
 import {
   ConflictError,
   NotFoundError,
   ValidationError,
-} from "../utils/errors";
-import { slugify, uniqueSlug } from "../utils/slug";
+} from "../utils/errors.js";
+import { isUniqueViolationOn } from "../utils/prismaErrors.js";
+import { slugify, uniqueSlug } from "../utils/slug.js";
 
 const SLUG_MAX_ATTEMPTS = 50;
 
-const isUniqueConstraintErrorOn = (err: unknown, target: string): boolean =>
-  err instanceof Prisma.PrismaClientKnownRequestError &&
-  err.code === "P2002" &&
-  Array.isArray((err.meta as { target?: string[] } | undefined)?.target) &&
-  ((err.meta as { target: string[] }).target.includes(target));
 
 const CATEGORY_NOT_FOUND_MSG = "Category does not exist";
 
@@ -94,7 +90,7 @@ export const createProduct = async (input: CreateInput) => {
       });
     } catch (err) {
       // Only retry when a concurrent insert won the race for *this* slug.
-      if (isUniqueConstraintErrorOn(err, "slug")) {
+      if (isUniqueViolationOn(err, "slug")) {
         lastError = err;
         // The next attempt will see the committed row and bump past it.
         continue;
@@ -317,3 +313,6 @@ export const removeImage = async (
   await prisma.productImage.delete({ where: { id: imageId } });
   return image.url;
 };
+
+export const getProductOrNull = (productId: string) =>
+  prisma.product.findUnique({ where: { id: productId }, select: { id: true, name: true } });

@@ -1,4 +1,4 @@
-import { prisma } from "../config/prisma";
+import { prisma } from "../config/prisma.js";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -37,7 +37,8 @@ export const getSupplierDashboard = async (supplierId: string) => {
       where: {
         supplierId,
         shippedAt: null,
-        order: { status: "PROCESSING" },
+        // Paid orders are waiting on this supplier too, not only PROCESSING ones.
+        order: { status: { in: ["PAID", "PROCESSING"] } },
       },
       select: { orderId: true },
       distinct: ["orderId"],

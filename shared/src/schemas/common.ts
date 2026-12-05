@@ -24,6 +24,9 @@ export const errorCodeSchema = z.enum([
   "INVALID_TRANSITION",
   "SUSPENDED_ACCOUNT",
   "RATE_LIMIT_EXCEEDED",
+  "PAYMENT_DECLINED",
+  "PAYMENT_GATEWAY_ERROR",
+  "IDENTITY_VERIFICATION_REQUIRED",
   "INTERNAL_ERROR",
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
@@ -48,7 +51,7 @@ export const paginationQuerySchema = z.object({
 
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 
-export const paginatedResponseSchema = <T extends z.ZodTypeAny>(item: T) =>
+export const paginatedResponseSchema = <T extends z.ZodType>(item: T) =>
   z.object({
     data: z.array(item),
     pagination: z.object({
@@ -58,3 +61,14 @@ export const paginatedResponseSchema = <T extends z.ZodTypeAny>(item: T) =>
       totalPages: z.number().int(),
     }),
   });
+
+const blankToUndefined = (v: unknown) =>
+  v === null || (typeof v === "string" && v.trim() === "") ? undefined : v;
+
+/**
+ * An optional field where "" / "   " / null (empty inputs, empty query
+ * params) mean "not given". Optional on both the input and the output side,
+ * so forms can leave it out and parsed objects don't carry the key.
+ */
+export const optionalField = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(blankToUndefined, schema.optional()).optional();

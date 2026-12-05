@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
-import { prisma } from "../config/prisma";
-import { ForbiddenError, NotFoundError } from "../utils/errors";
+import { prisma } from "../config/prisma.js";
+import { ForbiddenError, NotFoundError } from "../utils/errors.js";
+import { param } from "../utils/http.js";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -20,11 +21,7 @@ declare global {
  */
 export const requireProductOwnership: RequestHandler = async (req, _res, next) => {
   try {
-    const id = req.params.id;
-    if (!id) {
-      next(new NotFoundError("Product not found"));
-      return;
-    }
+    const id = param(req, "id");
     const product = await prisma.product.findUnique({
       where: { id },
       select: { id: true, supplierId: true },

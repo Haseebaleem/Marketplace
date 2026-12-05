@@ -1,5 +1,5 @@
 import winston from "winston";
-import { env } from "./env";
+import { env } from "./env.js";
 
 const { combine, timestamp, printf, colorize, errors, json } = winston.format;
 

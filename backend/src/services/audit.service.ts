@@ -1,11 +1,14 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/prisma/client.js";
 import type { Request } from "express";
-import { prisma } from "../config/prisma";
-import { logger } from "../config/logger";
+import { prisma } from "../config/prisma.js";
+import { logger } from "../config/logger.js";
 
 export type AuditAction =
   | "USER_REGISTERED"
   | "USER_LOGIN"
+  | "PASSWORD_CHANGED"
+  | "PASSWORD_RESET_REQUESTED"
+  | "PASSWORD_RESET"
   | "USER_SUSPENDED"
   | "USER_UNSUSPENDED"
   | "SUPPLIER_PROFILE_UPDATED"
@@ -13,6 +16,11 @@ export type AuditAction =
   | "PRODUCT_UPDATED"
   | "PRODUCT_DELETED"
   | "PRODUCT_FLAGGED"
+  | "PRODUCT_UNFLAGGED"
+  | "PRODUCT_REMOVED"
+  | "BUYER_PROFILE_UPDATED"
+  | "PAYMENT_FAILED"
+  | "ORDER_ITEMS_SHIPPED"
   | "ORDER_CREATED"
   | "ORDER_PAID"
   | "ORDER_PROCESSED"
@@ -22,7 +30,20 @@ export type AuditAction =
   | "ORDER_REFUNDED"
   | "CATEGORY_CREATED"
   | "CATEGORY_UPDATED"
-  | "CATEGORY_DELETED";
+  | "CATEGORY_DELETED"
+  | "REVIEW_CREATED"
+  | "REVIEW_UPDATED"
+  | "REVIEW_DELETED"
+  | "REVIEW_HIDDEN"
+  | "REVIEW_RESTORED"
+  | "CONTACT_MESSAGE_RECEIVED"
+  | "CONTACT_MESSAGE_RESOLVED"
+  | "CONTACT_MESSAGE_REOPENED"
+  | "IDENTITY_VERIFIED"
+  | "NAFATH_REQUESTED"
+  | "PAYMENT_STARTED"
+  | "PAYMENT_REFUNDED"
+  | "PAYMENT_REFUND_FAILED";
 
 export interface AuditLogInput {
   userId?: string | null;

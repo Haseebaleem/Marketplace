@@ -1,12 +1,12 @@
 import type { RequestHandler } from "express";
 import type { Role } from "@marketplace/shared";
-import { prisma } from "../config/prisma";
-import { verifyToken } from "../utils/jwt";
+import { prisma } from "../config/prisma.js";
+import { verifyToken } from "../utils/jwt.js";
 import {
   ForbiddenError,
   SuspendedAccountError,
   UnauthorizedError,
-} from "../utils/errors";
+} from "../utils/errors.js";
 
 const extractBearerToken = (header: string | undefined): string | null => {
   if (!header) return null;
@@ -30,11 +30,15 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
 
     const user = await prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, role: true, suspended: true },
+      select: { id: true, role: true, suspended: true, tokenVersion: true },
     });
 
     if (!user) {
       throw new UnauthorizedError("Account no longer exists");
+    }
+    // Password changed or reset since this token was issued.
+    if (user.tokenVersion !== payload.ver) {
+      throw new UnauthorizedError("Your session has ended. Please sign in again");
     }
     if (user.suspended) {
       throw new SuspendedAccountError();
@@ -59,4 +63,28 @@ export const requireRole = (...allowed: Role[]): RequestHandler => {
     }
     next();
   };
+};
+
+/**
+ * Public routes that behave a little differently for a signed-in user (e.g.
+ * linking a contact message to the account). Never rejects: a missing,
+ * invalid or revoked token just means "anonymous".
+ */
+export const optionalAuth: RequestHandler = async (req, _res, next) => {
+  try {
+    const token = extractBearerToken(req.header("authorization"));
+    if (token) {
+      const payload = verifyToken(token);
+      const user = await prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, role: true, suspended: true, tokenVersion: true },
+      });
+      if (user && !user.suspended && user.tokenVersion === payload.ver) {
+        req.user = { id: user.id, role: user.role };
+      }
+    }
+  } catch {
+    // Anonymous.
+  }
+  next();
 };

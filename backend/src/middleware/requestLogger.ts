@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { logger } from "../config/logger";
+import { logger } from "../config/logger.js";
 
 export const requestLogger: RequestHandler = (req, res, next) => {
   const start = Date.now();

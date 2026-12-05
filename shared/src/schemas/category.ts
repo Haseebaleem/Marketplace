@@ -10,10 +10,10 @@ export interface CategoryNode {
 
 export const categoryNodeSchema: z.ZodType<CategoryNode> = z.lazy(() =>
   z.object({
-    id: z.string().uuid(),
+    id: z.uuid(),
     name: z.string(),
     slug: z.string(),
-    parentId: z.string().uuid().nullable(),
+    parentId: z.uuid().nullable(),
     children: z.array(categoryNodeSchema),
   }),
 );

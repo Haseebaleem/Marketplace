@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum Role {
@@ -23,6 +25,31 @@ enum OrderStatus {
   REFUNDED
 }
 
+enum Locale {
+  en
+  ar
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+enum NafathPurpose {
+  LOGIN
+  VERIFY
+}
+
+enum NafathStatus {
+  WAITING
+  COMPLETED
+  REJECTED
+  EXPIRED
+}
+
 enum EmailStatus {
   PENDING
   SENT
@@ -37,6 +64,18 @@ model User {
   role          Role     @default(BUYER)
   suspended     Boolean  @default(false)
   emailVerified Boolean  @default(false)
+  /// Bumped on password change/reset: tokens issued before it stop working.
+  tokenVersion  Int      @default(0)
+  /// Language for emails; follows the language the user picks on the site.
+  locale        Locale   @default(ar)
+
+  /// Identity verified through Nafath. The national ID itself is never stored:
+  /// only a keyed hash (one identity, one account) and its last 4 digits.
+  identityVerifiedAt DateTime?
+  nationalIdHash     String?   @unique
+  nationalIdLast4    String?
+  verifiedNameAr     String?
+  verifiedNameEn     String?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -47,6 +86,10 @@ model User {
   orders          Order[]
   auditLogs       AuditLog[]
   statusChanges   OrderStatusHistory[]
+  passwordResets  PasswordResetToken[]
+  nafathRequests  NafathRequest[]
+  reviews         Review[]
+  wishlist        WishlistItem[]
 
   @@index([role])
   @@index([email])
@@ -98,9 +141,18 @@ model Product {
   price       Decimal        @db.Decimal(10, 2)
   stock       Int            @default(0)
   active      Boolean        @default(true)
+  // Admin moderation: a flagged product is hidden from the storefront and
+  // cannot be added to carts until an admin clears the flag.
+  flagged     Boolean        @default(false)
+  flagReason  String?
+  /// Denormalised from visible reviews; kept in step inside the review transaction.
+  ratingAvg   Decimal        @default(0) @db.Decimal(3, 2)
+  ratingCount Int            @default(0)
   images      ProductImage[]
   cartItems   CartItem[]
   orderItems  OrderItem[]
+  reviews     Review[]
+  wishlistedBy WishlistItem[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -108,6 +160,8 @@ model Product {
   @@index([categoryId])
   @@index([active, createdAt])
   @@index([slug])
+  @@index([flagged])
+  @@index([ratingAvg])
 }
 
 model ProductImage {
@@ -141,6 +195,11 @@ model Order {
   status          OrderStatus          @default(PENDING)
   totalAmount     Decimal              @db.Decimal(10, 2)
   shippingAddress Json
+  /// Every amount on the order is in this currency (the marketplace charges in SAR).
+  currency        String               @default("SAR")
+  paidAt          DateTime?
+  paymentRef      String?
+  payments        Payment[]
   items           OrderItem[]
   statusHistory   OrderStatusHistory[]
   createdAt       DateTime             @default(now())
@@ -152,16 +211,17 @@ model Order {
 }
 
 model OrderItem {
-  id           String    @id @default(uuid())
-  orderId      String
-  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId    String
-  product      Product   @relation(fields: [productId], references: [id])
-  supplierId   String
-  productName  String
-  productPrice Decimal   @db.Decimal(10, 2)
-  quantity     Int
-  shippedAt    DateTime?
+  id             String    @id @default(uuid())
+  orderId        String
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product   @relation(fields: [productId], references: [id])
+  supplierId     String
+  productName    String
+  productPrice   Decimal   @db.Decimal(10, 2)
+  quantity       Int
+  shippedAt      DateTime?
+  trackingNumber String?
 
   @@index([orderId])
   @@index([supplierId])
@@ -173,8 +233,9 @@ model OrderStatusHistory {
   orderId     String
   order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status      OrderStatus
-  changedById String
-  changedBy   User        @relation(fields: [changedById], references: [id])
+  // Null when the transition was made by the system (e.g. order expiry job).
+  changedById String?
+  changedBy   User?       @relation(fields: [changedById], references: [id])
   notes       String?
   createdAt   DateTime    @default(now())
 
@@ -209,4 +270,114 @@ model EmailQueue {
   createdAt DateTime    @default(now())
 
   @@index([status, createdAt])
+}
+
+/// Single-use password reset links. Only a SHA-256 hash of the token is stored.
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One review per buyer per product; only buyers with a delivered order for it can write one.
+model Review {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  buyerId   String
+  buyer     User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  rating    Int
+  title     String?
+  body      String   @db.Text
+  /// Hidden by an admin: not shown and not counted in the product's rating.
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([productId, buyerId])
+  @@index([productId, hidden, createdAt])
+  @@index([buyerId])
+}
+
+model WishlistItem {
+  id        String   @id @default(uuid())
+  buyerId   String
+  buyer     User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([buyerId, productId])
+  @@index([buyerId, createdAt])
+}
+
+/// Sent from the public contact form; read and resolved in the admin console.
+model ContactMessage {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  subject   String
+  message   String   @db.Text
+  /// Set when the sender was signed in.
+  userId    String?
+  ipAddress String?
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([resolved, createdAt])
+}
+
+/// One attempt to pay an order through the payment provider (e.g. a Moyasar invoice).
+model Payment {
+  id          String        @id @default(uuid())
+  orderId     String
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider    String
+  /// The provider's checkout object (Moyasar invoice id).
+  providerRef String        @unique
+  /// The provider's payment id once a payment succeeds (needed for refunds).
+  paymentId   String?
+  /// Card scheme or wallet reported by the gateway (mada, visa, master, applepay, stcpay).
+  method      String?
+  status      PaymentStatus @default(PENDING)
+  /// Smallest currency unit (halalas for SAR).
+  amount      Int
+  currency    String
+  checkoutUrl String?
+  failureNote String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([orderId, createdAt])
+}
+
+/// A Nafath approval request: the user confirms the shown number in the Nafath app.
+model NafathRequest {
+  id             String        @id @default(uuid())
+  purpose        NafathPurpose
+  /// Set for VERIFY (the signed-in user); for LOGIN, filled in when it completes.
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nationalIdHash String
+  nationalIdLast4 String
+  /// Provider transaction id and the number shown to the user.
+  transId        String        @unique
+  random         String
+  status         NafathStatus  @default(WAITING)
+  personNameAr   String?
+  personNameEn   String?
+  /// LOGIN: the session token is handed out once, then cleared.
+  consumedAt     DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([nationalIdHash, createdAt])
 }

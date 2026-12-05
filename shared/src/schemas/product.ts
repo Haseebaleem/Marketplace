@@ -13,7 +13,7 @@ export const productDescriptionSchema = z
   .max(5000, "Description must be at most 5000 characters");
 
 export const priceSchema = z
-  .coerce.number({ invalid_type_error: "Price must be a number" })
+  .coerce.number({ error: "Price must be a number" })
   .positive("Price must be greater than zero")
   .max(999_999.99, "Price is too high")
   .refine(
@@ -22,7 +22,7 @@ export const priceSchema = z
   );
 
 export const stockSchema = z
-  .coerce.number({ invalid_type_error: "Stock must be a number" })
+  .coerce.number({ error: "Stock must be a number" })
   .int("Stock must be an integer")
   .min(0, "Stock cannot be negative")
   .max(100_000, "Stock is too high");
@@ -30,7 +30,7 @@ export const stockSchema = z
 export const productCreateBodySchema = z.object({
   name: productNameSchema,
   description: productDescriptionSchema,
-  categoryId: z.string().uuid("categoryId must be a valid UUID"),
+  categoryId: z.uuid("categoryId must be a valid UUID"),
   price: priceSchema,
   stock: stockSchema,
 });
@@ -38,7 +38,7 @@ export const productCreateBodySchema = z.object({
 export const productUpdateBodySchema = z.object({
   name: productNameSchema.optional(),
   description: productDescriptionSchema.optional(),
-  categoryId: z.string().uuid().optional(),
+  categoryId: z.uuid().optional(),
   price: priceSchema.optional(),
   stock: stockSchema.optional(),
   active: z

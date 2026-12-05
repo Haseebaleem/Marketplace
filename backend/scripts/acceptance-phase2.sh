@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Phase 2 acceptance suite — end-to-end against a real backend + Postgres.
+# WARNING: this TRUNCATEs every table in marketplace_dev. Prefer `npm test`
+# (Jest, runs against marketplace_test) — this script is kept for history.
 # Idempotent: starts its own backend process on :4000 with a high
 # rate-limit budget and TRUNCATEs the DB at start, so back-to-back runs
 # produce the same result. Requires:

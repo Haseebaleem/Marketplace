@@ -1,6 +1,6 @@
 import type { SupplierProfileUpdate } from "@marketplace/shared";
-import { prisma } from "../config/prisma";
-import { NotFoundError } from "../utils/errors";
+import { prisma } from "../config/prisma.js";
+import { NotFoundError } from "../utils/errors.js";
 
 export const getProfile = async (userId: string) => {
   const profile = await prisma.supplierProfile.findUnique({

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { roleSchema } from "./common";
+import { roleSchema } from "./common.js";
+import { localeSchema } from "./ksa.js";
 
 export const passwordSchema = z
   .string()
@@ -32,6 +33,7 @@ export const registerBuyerSchema = z.object({
   password: passwordSchema,
   name: nameSchema,
   role: z.literal("BUYER"),
+  locale: localeSchema.optional(),
 });
 
 export const registerSupplierSchema = z.object({
@@ -40,6 +42,7 @@ export const registerSupplierSchema = z.object({
   name: nameSchema,
   role: z.literal("SUPPLIER"),
   storeName: storeNameSchema,
+  locale: localeSchema.optional(),
 });
 
 export const registerSchema = z.discriminatedUnion("role", [
@@ -52,14 +55,36 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Current password is required"),
+    newPassword: passwordSchema,
+  })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    message: "New password must be different from the current one",
+    path: ["newPassword"],
+  });
+
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(20, "This reset link is invalid").max(200, "This reset link is invalid"),
+  password: passwordSchema,
+});
+
 export const authUserSchema = z.object({
-  id: z.string().uuid(),
-  email: z.string().email(),
+  id: z.uuid(),
+  email: z.email(),
   name: z.string(),
   role: roleSchema,
   emailVerified: z.boolean(),
   suspended: z.boolean(),
   createdAt: z.string().or(z.date()),
+  locale: localeSchema,
+  /** Confirmed through Nafath. */
+  identityVerified: z.boolean(),
+  nationalIdLast4: z.string().nullable(),
+  verifiedName: z.object({ ar: z.string().nullable(), en: z.string().nullable() }).nullable(),
 });
 
 export const authResponseSchema = z.object({
@@ -71,5 +96,8 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type RegisterBuyerInput = z.infer<typeof registerBuyerSchema>;
 export type RegisterSupplierInput = z.infer<typeof registerSupplierSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type AuthUser = z.infer<typeof authUserSchema>;
 export type AuthResponse = z.infer<typeof authResponseSchema>;

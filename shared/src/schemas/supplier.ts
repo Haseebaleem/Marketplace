@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { storeNameSchema } from "./auth";
+import { storeNameSchema } from "./auth.js";
 
 export const storeDescriptionSchema = z
   .string()
@@ -13,7 +13,7 @@ export const supplierProfileUpdateSchema = z.object({
 });
 
 export const supplierProfileResponseSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   storeName: z.string(),
   storeSlug: z.string(),
   description: z.string().nullable(),
