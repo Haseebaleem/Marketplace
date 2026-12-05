@@ -33,7 +33,7 @@ export default function AdminOrdersPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("Orders")} description={t("Every order on the platform. Open one to change its status or refund it.")} />
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3" data-tour="filters">
         <SearchForm placeholder={t("Order number or buyer email…")} onSearch={(search) => update({ search })} />
         <Select className="w-48" value={filters.status} onChange={(status) => update({ status })} options={ORDER_STATUS_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} aria-label={t("Status")} />
       </div>
@@ -42,7 +42,7 @@ export default function AdminOrdersPage() {
       {isLoading && <Card className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</Card>}
       {data && data.data.length === 0 && <EmptyState icon={ShoppingBag} title={t("No orders match")} />}
       {data && data.data.length > 0 && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="list">
           <Table>
             <THead>
               <TR>
@@ -58,7 +58,7 @@ export default function AdminOrdersPage() {
                 <TR key={o.id}>
                   <TD>
                     <Link href={`/admin/orders/${o.id}`} className="num whitespace-nowrap font-medium hover:underline">{o.orderNumber}</Link>
-                    <p className="text-xs text-muted-foreground">{tp(o.itemCount, "{count} item", "{count} items")}</p>
+                    <p className="text-xs text-muted-foreground">{tp(o.itemCount, "{count} item", "{count} items")}{o.storeCount > 1 && <> · {tp(o.storeCount, "{count} store", "{count} stores")}</>}</p>
                   </TD>
                   <TD className="hidden sm:table-cell">
                     <div>{o.buyer?.name ?? "–"}</div>

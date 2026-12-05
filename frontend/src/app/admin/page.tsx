@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Banknote, Package, ShoppingBag, Users } from "lucide-react";
+import { AlertTriangle, Banknote, Package, Percent, ShoppingBag, Users } from "lucide-react";
 import { ErrorAlert } from "@/components/common/ErrorAlert";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
@@ -12,6 +12,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { queryKeys } from "@/constants/query-keys";
 import { OrdersByStatusChart, RevenueChart } from "@/features/admin/components/AdminCharts";
 import { adminApi } from "@/features/admin/services/adminApi";
+import { percent } from "@/features/orders/components/StoreParcels";
 import { useI18n } from "@/i18n/I18nProvider";
 
 export default function AdminDashboardPage() {
@@ -24,10 +25,13 @@ export default function AdminDashboardPage() {
       <PageHeader title={t("Platform overview")} description={t("Revenue counts paid, processing, shipped and delivered orders, in Saudi riyals including VAT.")} />
       <ErrorAlert error={error} fallback={t("Couldn't load the dashboard.")} action={<Button size="sm" variant="outline" onClick={() => refetch()}>{t("Retry")}</Button>} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" data-tour="stats">
         <StatCard label={t("Revenue")} icon={Banknote} tone="brand" loading={isLoading}
           value={data ? sar(data.revenue.allTime) : "–"}
           hint={data && t("{amount} in the last 30 days", { amount: sar(data.revenue.last30Days) })} />
+        <StatCard label={data ? t("Commission ({rate})", { rate: percent(data.commission.rate) }) : t("Commission")} icon={Percent} tone="success" loading={isLoading}
+          value={data ? sar(data.commission.allTime) : "–"}
+          hint={data && t("{amount} in the last 30 days", { amount: sar(data.commission.last30Days) })} />
         <StatCard label={t("Orders")} icon={ShoppingBag} tone="primary" loading={isLoading} href="/admin/orders"
           value={data?.orders.total ?? "–"} hint={data && t("{count} awaiting shipment", { count: awaitingShipment })} />
         <StatCard label={t("Users")} icon={Users} tone="neutral" loading={isLoading} href="/admin/users"
@@ -39,14 +43,14 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <Card>
+        <Card data-tour="revenue-chart">
           <CardHeader>
             <CardTitle>{t("Revenue, last 30 days")}</CardTitle>
             <CardDescription>{t("Daily totals by order date")}</CardDescription>
           </CardHeader>
           <CardContent>{data ? <RevenueChart data={data.revenueByDay} /> : <Skeleton className="h-64 w-full" />}</CardContent>
         </Card>
-        <Card>
+        <Card data-tour="status-chart">
           <CardHeader>
             <CardTitle>{t("Orders by status")}</CardTitle>
             <CardDescription>{t("All time")}</CardDescription>
@@ -55,7 +59,7 @@ export default function AdminDashboardPage() {
         </Card>
       </div>
 
-      <Card>
+      <Card data-tour="top-sellers">
         <CardHeader>
           <CardTitle>{t("Top sellers")}</CardTitle>
           <CardDescription>{t("By revenue, all time")}</CardDescription>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { OrderStatusHistoryView } from "@marketplace/shared";
+import type { OrderStatus, OrderStatusHistoryView } from "@marketplace/shared";
 import { useI18n } from "@/i18n/I18nProvider";
 import { orderStatusLabel } from "../utils/status";
 
@@ -21,11 +21,17 @@ export function localizeNote(note: string, t: T): string {
     case "Cancelled by buyer": return t("Cancelled by buyer");
     case "Refunded by admin; stock restored": return t("Refunded by admin; stock restored");
     case "Paid online": return t("Paid online");
+    case "Items shipped": return t("Items shipped");
+    case "Seller is preparing the items": return t("Seller is preparing the items");
   }
   let m = /^Paid with card ending (\d{4})$/.exec(note);
   if (m) return t("Paid with card ending {last4}", { last4: m[1]! });
   m = /^Paid online \((.+)\)$/.exec(note);
   if (m) return t("Paid online ({method})", { method: m[1]!.toUpperCase() });
+  m = /^Cancelled by the seller: (.+)$/.exec(note);
+  if (m) return t("Cancelled by the seller: {reason}", { reason: m[1]! });
+  m = /^Set to ([A-Z]+) by admin$/.exec(note);
+  if (m) return t("Set to {status} by admin", { status: t(orderStatusLabel(m[1] as OrderStatus)) });
   m = /^Tracking: (.+)$/.exec(note);
   if (m) return t("Tracking: {number}", { number: m[1]! });
   m = /^Expired: not paid within (\d+)h\. Stock released\.$/.exec(note);
@@ -43,7 +49,10 @@ export function OrderTimeline({ history }: { history: OrderStatusHistoryView[] }
             className={`absolute -start-[29px] top-1 size-2.5 rounded-full ring-4 ring-card ${i === history.length - 1 ? "bg-brand-gradient" : "bg-primary/50"}`}
             aria-hidden
           />
-          <p className="text-sm font-medium">{t(orderStatusLabel(h.status))}</p>
+          <p className="text-sm font-medium">
+            {t(orderStatusLabel(h.status))}
+            {h.storeName && <span className="font-normal text-muted-foreground"> · {h.storeName}</span>}
+          </p>
           <p className="text-xs text-muted-foreground">
             {dateTime(h.createdAt)} · {h.changedBy ? `${h.changedBy.name} (${t(ROLE[h.changedBy.role] ?? h.changedBy.role)})` : t("System")}
           </p>

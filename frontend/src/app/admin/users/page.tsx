@@ -63,7 +63,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("Users")} description={t("Buyers, sellers and admins. Suspended users are signed out and blocked.")} />
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3" data-tour="filters">
         <SearchForm placeholder={t("Search name, email or store…")} onSearch={(search) => update({ search })} />
         <Select className="w-40" value={filters.role} onChange={(role) => update({ role })} options={ROLES.map((o) => ({ ...o, label: t(o.label) }))} aria-label={t("Role")} />
         <Select className="w-40" value={filters.suspended} onChange={(suspended) => update({ suspended })} options={STATUSES.map((o) => ({ ...o, label: t(o.label) }))} aria-label={t("Status")} />
@@ -73,7 +73,7 @@ export default function AdminUsersPage() {
       {isLoading && <Card className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</Card>}
       {data && data.data.length === 0 && <EmptyState icon={Users} title={t("No users match")} description={t("Try a different search or filter.")} />}
       {data && data.data.length > 0 && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="list">
           <Table>
             <THead>
               <TR>

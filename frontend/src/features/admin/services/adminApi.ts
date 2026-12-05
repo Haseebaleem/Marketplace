@@ -9,14 +9,40 @@ import type {
   OrderStatus,
   OrderSummary,
   OrderView,
+  InvoiceSummary,
+  InvoiceView,
   Paginated,
+  PayoutBalance,
+  PayoutView,
 } from "@marketplace/shared";
+import { env } from "@/config/env";
 import { apiFetch, toQuery } from "@/services/api-client";
+import { tokenStore } from "@/services/token-store";
 
 export type ListParams = Record<string, string | number | boolean | undefined>;
 type OrderResponse = { order: OrderView };
 
 export const adminApi = {
+  payoutBalances: () => apiFetch<{ holdDays: number; balances: PayoutBalance[] }>("/admin/payouts"),
+  recordPayout: (body: { supplierId: string; reference: string; note?: string }) =>
+    apiFetch<{ payout: PayoutView }>("/admin/payouts", { method: "POST", body }),
+  payoutHistory: (params: ListParams) => apiFetch<Paginated<PayoutView>>(`/admin/payouts/history${toQuery(params)}`),
+  payout: (id: string) => apiFetch<{ payout: PayoutView }>(`/admin/payouts/${id}`),
+
+  invoices: (params: ListParams) => apiFetch<Paginated<InvoiceSummary>>(`/admin/invoices${toQuery(params)}`),
+  invoice: (id: string) => apiFetch<{ invoice: InvoiceView }>(`/admin/invoices/${id}`),
+  /** Saves the invoice's UBL 2.1 XML (an authenticated download). */
+  downloadInvoiceXml: async (id: string, number: string) => {
+    const token = tokenStore.get();
+    const res = await fetch(`${env.API_URL}/admin/invoices/${id}/xml`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error("Download failed");
+    const url = URL.createObjectURL(await res.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: `${number}.xml` });
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+  backfillInvoices: () => apiFetch<{ ok: true }>("/admin/invoices/backfill", { method: "POST" }),
+
   dashboard: () => apiFetch<AdminDashboard>("/admin/dashboard"),
 
   users: (params: ListParams) => apiFetch<Paginated<AdminUserRow>>(`/admin/users${toQuery(params)}`),
@@ -35,6 +61,11 @@ export const adminApi = {
     apiFetch<OrderResponse>(`/admin/orders/${id}/status`, { method: "POST", body: { status, ...(notes ? { notes } : {}) } }),
   refundOrder: (id: string, notes?: string) =>
     apiFetch<OrderResponse>(`/admin/orders/${id}/refund`, { method: "POST", body: notes ? { notes } : {} }),
+  /** One store's part of the order. */
+  setSubOrderStatus: (id: string, subOrderId: string, status: OrderStatus, notes?: string) =>
+    apiFetch<OrderResponse>(`/admin/orders/${id}/stores/${subOrderId}/status`, { method: "POST", body: { status, ...(notes ? { notes } : {}) } }),
+  refundSubOrder: (id: string, subOrderId: string, notes?: string) =>
+    apiFetch<OrderResponse>(`/admin/orders/${id}/stores/${subOrderId}/refund`, { method: "POST", body: notes ? { notes } : {} }),
 
   categories: () => apiFetch<{ categories: AdminCategoryRow[] }>("/admin/categories"),
   createCategory: (name: string, parentId: string | null) => apiFetch("/admin/categories", { method: "POST", body: { name, parentId } }),

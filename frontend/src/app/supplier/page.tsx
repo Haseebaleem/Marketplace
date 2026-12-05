@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { queryKeys } from "@/constants/query-keys";
 import { OrderStatusBadge } from "@/features/orders/components/OrderStatusBadge";
+import { percent } from "@/features/orders/components/StoreParcels";
 import { supplierApi } from "@/features/supplier/services/supplierApi";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -42,14 +43,43 @@ export default function SupplierDashboardPage() {
       )}
       <ErrorAlert error={error} fallback={t("Couldn't load the dashboard.")} action={<Button size="sm" variant="outline" onClick={() => refetch()}>{t("Retry")}</Button>} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" data-tour="stats">
         <StatCard label={t("Products")} icon={Boxes} tone="primary" loading={isLoading} value={data?.totalProducts ?? "–"} hint={data && t("{count} listed", { count: data.activeProducts })} href="/supplier/products" />
         <StatCard label={t("Orders")} icon={ListChecks} tone="neutral" loading={isLoading} value={data?.totalOrders ?? "–"} href="/supplier/orders" />
         <StatCard label={t("Waiting to ship")} icon={PackageOpen} tone={data?.pendingShipments ? "warning" : "success"} loading={isLoading} value={data?.pendingShipments ?? "–"} hint={t("Paid orders waiting on you")} href="/supplier/orders?status=PAID" />
         <StatCard label={t("Revenue")} icon={Wallet} tone="brand" loading={isLoading} value={data ? sar(data.revenue.allTime) : "–"} hint={data && t("{amount} in the last 30 days", { amount: sar(data.revenue.last30Days) })} />
       </div>
 
-      <Card>
+      <Card data-tour="earnings">
+        <CardHeader className="flex-row flex-wrap items-start justify-between gap-2">
+          <div className="space-y-1.5">
+          <CardTitle>{t("Earnings")}</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            {data ? t("After the {rate} platform commission. Paid out once the buyer has the parcel.", { rate: percent(data.earnings.commissionRate) }) : "\u00a0"}
+          </p>
+          </div>
+          <Link href="/supplier/payouts" className="text-sm text-primary hover:underline">{t("Payouts")}</Link>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          {(["earned", "pending"] as const).map((k) => (
+            <div key={k} className="rounded-xl border p-4">
+              <p className="text-sm font-medium text-muted-foreground">{k === "earned" ? t("Earned (delivered)") : t("On the way (paid, not delivered)")}</p>
+              {isLoading || !data ? (
+                <Skeleton className="mt-2 h-8 w-32" />
+              ) : (
+                <>
+                  <p className={`num mt-1 text-2xl font-semibold ${k === "earned" ? "text-success" : ""}`}><bdi>{sar(data.earnings[k].payout)}</bdi></p>
+                  <p className="num mt-1 text-xs text-muted-foreground">
+                    {t("{gross} sales − {commission} commission", { gross: sar(data.earnings[k].gross), commission: sar(data.earnings[k].commission) })}
+                  </p>
+                </>
+              )}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card data-tour="recent-orders">
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle>{t("Recent orders")}</CardTitle>
           <Link href="/supplier/orders" className="text-sm text-primary hover:underline">{t("View all")}</Link>
@@ -64,7 +94,7 @@ export default function SupplierDashboardPage() {
               {data.recentOrders.map((o) => {
                 const shipped = o.items.filter((i) => i.shippedAt).length;
                 return (
-                  <li key={o.id}>
+                  <li key={o.orderNumber}>
                     <Link href={`/supplier/orders/${o.id}`} className="flex items-center justify-between gap-3 py-3 hover:opacity-80">
                       <div className="min-w-0">
                         <p className="num text-sm font-medium">{o.orderNumber}</p>

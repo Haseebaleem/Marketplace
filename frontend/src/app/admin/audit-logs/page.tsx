@@ -20,7 +20,7 @@ import { adminApi } from "@/features/admin/services/adminApi";
 import { cn } from "@/utils/cn";
 import { useI18n } from "@/i18n/I18nProvider";
 
-const ENTITY_TYPES = ["User", "SupplierProfile", "BuyerProfile", "Product", "Order", "Category", "Review"];
+const ENTITY_TYPES = ["User", "SupplierProfile", "BuyerProfile", "Product", "Order", "Category", "Review", "Payout"];
 const ROLE_LABEL = { BUYER: "Buyer", SUPPLIER: "Seller", ADMIN: "Admin" } as const;
 const EMPTY = { page: 1, action: "", entityType: "", from: "", to: "" };
 
@@ -51,7 +51,7 @@ export default function AuditLogPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("Audit log")} description={t("Every sensitive action: who did it, to what, and from which IP.")} />
-      <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+      <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5" data-tour="filters">
         <FormField id="a-action" label={t("Action")}>
           <Select id="a-action" value={filters.action} onChange={(action) => update({ action })} options={actionOptions} />
         </FormField>
@@ -73,7 +73,7 @@ export default function AuditLogPage() {
       {isLoading && <Card className="space-y-3 p-4">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</Card>}
       {data && data.data.length === 0 && <EmptyState icon={ScrollText} title={t("No entries match")} description={filtered ? t("Try widening the filters.") : undefined} />}
       {data && data.data.length > 0 && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="list">
           <Table>
             <THead>
               <TR>

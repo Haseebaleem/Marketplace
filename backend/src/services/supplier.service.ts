@@ -2,6 +2,21 @@ import type { SupplierProfileUpdate } from "@marketplace/shared";
 import { prisma } from "../config/prisma.js";
 import { NotFoundError } from "../utils/errors.js";
 
+type ProfileRow = {
+  id: string; storeName: string; storeSlug: string; description: string | null; logoUrl: string | null;
+  iban: string | null; bankName: string | null; accountHolder: string | null;
+};
+const profileView = (p: ProfileRow) => ({
+  id: p.id,
+  storeName: p.storeName,
+  storeSlug: p.storeSlug,
+  description: p.description,
+  logoUrl: p.logoUrl,
+  iban: p.iban,
+  bankName: p.bankName,
+  accountHolder: p.accountHolder,
+});
+
 export const getProfile = async (userId: string) => {
   const profile = await prisma.supplierProfile.findUnique({
     where: { userId },
@@ -9,13 +24,7 @@ export const getProfile = async (userId: string) => {
   if (!profile) {
     throw new NotFoundError("Supplier profile not found");
   }
-  return {
-    id: profile.id,
-    storeName: profile.storeName,
-    storeSlug: profile.storeSlug,
-    description: profile.description,
-    logoUrl: profile.logoUrl,
-  };
+  return profileView(profile);
 };
 
 export interface ProfileUpdateInput extends SupplierProfileUpdate {
@@ -38,6 +47,9 @@ export const updateProfile = async (
     storeName?: string;
     description?: string | null;
     logoUrl?: string | null;
+    iban?: string | null;
+    bankName?: string | null;
+    accountHolder?: string | null;
   } = {};
 
   if (input.storeName !== undefined && input.storeName !== existing.storeName) {
@@ -48,6 +60,13 @@ export const updateProfile = async (
     data.description = input.description || null;
     changed.push("description");
   }
+  for (const field of ["iban", "bankName", "accountHolder"] as const) {
+    const value = input[field];
+    if (value !== undefined && (value || null) !== existing[field]) {
+      data[field] = value || null;
+      changed.push(field);
+    }
+  }
   if (input.logoUrl !== undefined && input.logoUrl !== existing.logoUrl) {
     data.logoUrl = input.logoUrl;
     changed.push("logoUrl");
@@ -55,13 +74,7 @@ export const updateProfile = async (
 
   if (changed.length === 0) {
     return {
-      profile: {
-        id: existing.id,
-        storeName: existing.storeName,
-        storeSlug: existing.storeSlug,
-        description: existing.description,
-        logoUrl: existing.logoUrl,
-      },
+      profile: profileView(existing),
       changed,
       previousLogoUrl: existing.logoUrl,
     };
@@ -73,13 +86,7 @@ export const updateProfile = async (
   });
 
   return {
-    profile: {
-      id: updated.id,
-      storeName: updated.storeName,
-      storeSlug: updated.storeSlug,
-      description: updated.description,
-      logoUrl: updated.logoUrl,
-    },
+    profile: profileView(updated),
     changed,
     previousLogoUrl: existing.logoUrl,
   };

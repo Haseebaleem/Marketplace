@@ -138,6 +138,8 @@ export interface PaymentView {
   provider: string;
   status: "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REFUNDED";
   amount: string;
+  /** Sent back so far: one store's part at a time, or all of it. */
+  refundedAmount: string;
   currency: string;
   method: string | null;
   failureNote: string | null;

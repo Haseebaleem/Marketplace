@@ -3,13 +3,16 @@
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Clock, PackageCheck, Star } from "lucide-react";
+import type { SubOrderView } from "@marketplace/shared";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { EmptyState } from "@/components/common/EmptyState";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AddressView } from "@/features/orders/components/AddressView";
-import { OrderItems, OrderTotal } from "@/features/orders/components/OrderItems";
+import { OrderInvoices } from "@/features/invoices/components/OrderInvoices";
+import { OrderTotal } from "@/features/orders/components/OrderItems";
+import { StoreParcel } from "@/features/orders/components/StoreParcels";
 import { OrderStatusBadge } from "@/features/orders/components/OrderStatusBadge";
 import { OrderTimeline } from "@/features/orders/components/OrderTimeline";
 import { PaymentForm } from "@/features/orders/components/PaymentForm";
@@ -39,11 +42,12 @@ function useCountdown(iso: string | null) {
 
 export default function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { order, isLoading, error, pay, cancel, confirmDelivery, startPayment, verifyPayment } = useBuyerOrder(id);
-  const { t, dateTime, money } = useI18n();
+  const { order, isLoading, error, pay, cancel, confirmStore, cancelStore, startPayment, verifyPayment } = useBuyerOrder(id);
+  const { t, tp, dateTime, money, sar } = useI18n();
   const config = usePublicConfig().data;
   const countdown = useCountdown(order?.status === "PENDING" ? (order.expiresAt ?? null) : null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [storeToCancel, setStoreToCancel] = useState<SubOrderView | null>(null);
 
   if (isLoading) {
     return (
@@ -62,7 +66,30 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
   }
 
   const canCancel = order.status === "PENDING" || order.status === "PAID";
-  const shippedCount = order.items.filter((i) => i.shippedAt).length;
+  const openStores = order.subOrders.filter((s) => s.status !== "CANCELLED" && s.status !== "REFUNDED");
+  const multiStore = order.subOrders.length > 1;
+  const anyDelivered = order.subOrders.some((s) => s.status === "DELIVERED");
+  // Stores dropped after payment: their amount went back to the buyer.
+  const returned = order.paidAt
+    ? order.subOrders
+        .filter((s) => s.status === "CANCELLED" || s.status === "REFUNDED")
+        .reduce((n, s) => n + Math.round(Number(s.subtotal) * 100), 0)
+    : 0;
+
+  const parcelActions = (sub: SubOrderView) => (
+    <>
+      {sub.status === "SHIPPED" && (
+        <Button size="sm" variant="success" loading={confirmStore.isPending && confirmStore.variables === sub.id} onClick={() => confirmStore.mutate(sub.id)}>
+          <PackageCheck /> {t("I received this parcel")}
+        </Button>
+      )}
+      {sub.status === "PAID" && order.status !== "PENDING" && openStores.length > 1 && (
+        <Button size="sm" variant="outline" disabled={cancelStore.isPending} onClick={() => setStoreToCancel(sub)}>
+          {t("Cancel this store's items")}
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
@@ -81,7 +108,7 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         <OrderProgress order={{ status: order.status, timeline: order.statusHistory }} />
       </Card>
 
-      {order.status === "DELIVERED" && (
+      {anyDelivered && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-primary/5 p-4">
           <p className="text-sm"><span className="font-semibold">{t("Everything arrived?")}</span> <span className="text-muted-foreground">{t("Help other shoppers by rating what you bought.")}</span></p>
           <ButtonLink href="/reviews" size="sm"><Star /> {t("Rate your items")}</ButtonLink>
@@ -111,14 +138,22 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
       <div className="grid gap-6 md:grid-cols-[1fr_300px]">
         <Card>
           <CardHeader>
-            <CardTitle>{t("Items")}</CardTitle>
-            {(order.status === "PROCESSING" || order.status === "PAID") && order.items.length > 1 && (
-              <CardDescription>{t("{shipped} of {total} items shipped. Each seller ships separately.", { shipped: shippedCount, total: order.items.length })}</CardDescription>
+            <CardTitle>{multiStore ? tp(order.subOrders.length, "{count} store", "From {count} stores") : t("Items")}</CardTitle>
+            {multiStore && (
+              <CardDescription>{t("Each store packs and ships its own parcel. Confirm each one when it arrives.")}</CardDescription>
             )}
           </CardHeader>
-          <CardContent>
-            <OrderItems items={order.items} />
+          <CardContent className="space-y-4">
+            {order.subOrders.map((sub) => (
+              <StoreParcel key={sub.id} sub={sub} items={order.items.filter((i) => i.subOrderId === sub.id)} actions={parcelActions(sub)} />
+            ))}
             <OrderTotal amount={order.totalAmount} vat={order.vatAmount} />
+            {returned > 0 && (
+              <div className="flex justify-between text-sm font-medium text-success">
+                <span>{t("Returned to your card")}</span>
+                <span className="num"><bdi>{sar((returned / 100).toFixed(2))}</bdi></span>
+              </div>
+            )}
             {order.paymentRef && (
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("Payment ref")} <span className="num">{order.paymentRef}</span>
@@ -133,14 +168,10 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             <CardHeader><CardTitle>{t("Ship to")}</CardTitle></CardHeader>
             <CardContent><AddressView address={order.shippingAddress} /></CardContent>
           </Card>
-          {(canCancel || order.status === "SHIPPED") && (
+          <OrderInvoices orderId={order.id} paid={Boolean(order.paidAt)} />
+          {canCancel && (
             <Card>
               <CardContent className="space-y-2 pt-5">
-                {order.status === "SHIPPED" && (
-                  <Button variant="success" className="w-full" loading={confirmDelivery.isPending} onClick={() => confirmDelivery.mutate()}>
-                    <PackageCheck /> {t("I received my order")}
-                  </Button>
-                )}
                 {canCancel && (
                   <Button variant="outline" className="w-full" disabled={cancel.isPending} onClick={() => setConfirmCancel(true)}>
                     {t("Cancel order")}
@@ -169,6 +200,16 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
         danger
         loading={cancel.isPending}
         onConfirm={() => cancel.mutate(undefined, { onSettled: () => setConfirmCancel(false) })}
+      />
+      <ConfirmDialog
+        open={storeToCancel !== null}
+        onOpenChange={(o) => !o && setStoreToCancel(null)}
+        title={t("Cancel the items from {store}?", { store: storeToCancel?.storeName ?? "" })}
+        description={t("{amount} goes back to your card. Your other stores' items are not affected.", { amount: storeToCancel ? sar(storeToCancel.subtotal) : "" })}
+        confirmLabel={t("Cancel these items")}
+        danger
+        loading={cancelStore.isPending}
+        onConfirm={() => storeToCancel && cancelStore.mutate(storeToCancel.id, { onSettled: () => setStoreToCancel(null) })}
       />
     </div>
   );

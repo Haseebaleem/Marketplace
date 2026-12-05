@@ -137,6 +137,31 @@ export const refundOrder: RequestHandler = async (req, res) => {
   res.json({ order });
 };
 
+/** One store's part of the order. */
+export const changeSubOrderStatus: RequestHandler = async (req, res) => {
+  const order = await orders.adminChangeSubOrderStatus(
+    currentUser(req),
+    param(req, "id"),
+    param(req, "subOrderId"),
+    req.body.status,
+    req.body.notes,
+    extractIp(req),
+  );
+  res.json({ order });
+};
+
+export const refundSubOrder: RequestHandler = async (req, res) => {
+  const order = await orders.adminChangeSubOrderStatus(
+    currentUser(req),
+    param(req, "id"),
+    param(req, "subOrderId"),
+    "REFUNDED",
+    req.body.notes ?? "Refunded by admin; stock restored",
+    extractIp(req),
+  );
+  res.json({ order });
+};
+
 // ── Categories ───────────────────────────────────────────────────────────
 
 export const listCategories: RequestHandler = async (_req, res) => {

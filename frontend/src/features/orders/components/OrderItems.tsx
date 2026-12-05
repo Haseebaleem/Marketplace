@@ -8,8 +8,8 @@ import { thumbUrl } from "@marketplace/shared";
 import { assetUrl } from "@/config/env";
 import { useI18n } from "@/i18n/I18nProvider";
 
-export function OrderItems({ items, linkProducts = true, showStore = true }: {
-  items: OrderItemView[]; linkProducts?: boolean; showStore?: boolean;
+export function OrderItems({ items, linkProducts = true, showStore = true, showShipping = true }: {
+  items: OrderItemView[]; linkProducts?: boolean; showStore?: boolean; showShipping?: boolean;
 }) {
   const { t, money, date } = useI18n();
   return (
@@ -33,7 +33,7 @@ export function OrderItems({ items, linkProducts = true, showStore = true }: {
                 <span className="num">{item.quantity} × <bdi>{money(item.productPrice)}</bdi></span>
                 {showStore && item.storeName ? ` · ${item.storeName}` : ""}
               </p>
-              {item.shippedAt && (
+              {showShipping && item.shippedAt && (
                 <p className="mt-1 flex items-center gap-1 text-xs text-success">
                   <Truck className="size-3" /> {t("Shipped {date}", { date: date(item.shippedAt) })}
                   {item.trackingNumber ? ` · ${item.trackingNumber}` : ""}

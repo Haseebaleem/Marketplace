@@ -129,33 +129,52 @@ describe("cancellation", () => {
 });
 
 describe("multi-vendor fulfilment", () => {
-  it("moves PAID → PROCESSING → SHIPPED as each supplier ships", async () => {
+  it("moves PAID → PROCESSING → SHIPPED as each store ships its own part", async () => {
     const { order } = await twoVendorOrder();
     expect((await ship(order.id, supplierA)).status).toBe(409); // not paid yet
     await pay(order.id).expect(200);
 
     const first = await ship(order.id, supplierA, "TRK-A");
     expect(first.status).toBe(200);
-    expect(first.body.order.status).toBe("PROCESSING");
-    // Supplier A only sees their own line and subtotal.
+    // Supplier A sees their own part as the order: its number, status, line and subtotal.
+    expect(first.body.order.orderNumber).toBe(`${order.orderNumber}-1`);
+    expect(first.body.order.status).toBe("SHIPPED");
     expect(first.body.order.items).toHaveLength(1);
     expect(first.body.order.totalAmount).toBe("10.00");
     expect(first.body.order.items[0].trackingNumber).toBe("TRK-A");
+    expect(first.body.order.subOrders).toHaveLength(1);
+    expect(first.body.order.subOrders[0]).toMatchObject({ status: "SHIPPED", trackingNumber: "TRK-A" });
     expect(first.body.order.buyer).toBeNull();
+    expect(first.body.order.payments).toEqual([]);
+
+    // The buyer's order waits for the slower store.
+    const mid = await api().get(`/api/v1/orders/${order.id}`).set(buyer.auth);
+    expect(mid.body.order.status).toBe("PROCESSING");
+    expect(mid.body.order.subOrders.map((s: { status: string }) => s.status)).toEqual(["SHIPPED", "PAID"]);
 
     expect((await ship(order.id, supplierA)).status).toBe(409); // already shipped
 
     const second = await ship(order.id, supplierB);
     expect(second.body.order.status).toBe("SHIPPED");
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("SHIPPED");
 
     const history = await prisma.orderStatusHistory.findMany({
       where: { orderId: order.id },
       orderBy: { createdAt: "asc" },
+      include: { subOrder: { select: { number: true } } },
     });
-    expect(history.map((h) => h.status)).toEqual(["PENDING", "PAID", "PROCESSING", "SHIPPED"]);
+    expect(history.map((h) => [h.status, h.subOrder?.number ?? null])).toEqual([
+      ["PENDING", null],
+      ["PAID", null],
+      ["PROCESSING", `${order.orderNumber}-1`],
+      ["SHIPPED", `${order.orderNumber}-1`],
+      ["PROCESSING", `${order.orderNumber}-2`],
+      ["SHIPPED", `${order.orderNumber}-2`],
+    ]);
 
     const delivered = await api().post(`/api/v1/orders/${order.id}/confirm-delivery`).set(buyer.auth);
     expect(delivered.body.order.status).toBe("DELIVERED");
+    expect(delivered.body.order.subOrders.every((s: { status: string }) => s.status === "DELIVERED")).toBe(true);
   });
 
   it("lets suppliers list only orders that contain their products", async () => {
@@ -163,7 +182,14 @@ describe("multi-vendor fulfilment", () => {
     const outsider = await createUser("SUPPLIER");
     const mine = await api().get("/api/v1/supplier/orders").set(supplierA.auth);
     expect(mine.body.data).toHaveLength(1);
-    expect(mine.body.data[0]).toMatchObject({ supplierSubtotal: "10.00", allShipped: false });
+    expect(mine.body.data[0]).toMatchObject({
+      supplierSubtotal: "10.00",
+      commissionAmount: "1.00",
+      payoutAmount: "9.00",
+      status: "PENDING",
+      allShipped: false,
+    });
+    expect(mine.body.data[0].orderNumber).toMatch(/-1$/);
     const none = await api().get("/api/v1/supplier/orders").set(outsider.auth);
     expect(none.body.data).toHaveLength(0);
     const id = mine.body.data[0].id;

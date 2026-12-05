@@ -47,7 +47,7 @@ function Result({ order }: { order: TrackedOrder }) {
           return (
             <div key={store} className="rounded-xl border">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5 text-sm">
-                <span className="font-medium">{t("From {store}", { store })}</span>
+                <span className="flex items-center gap-2 font-medium">{t("From {store}", { store })} <OrderStatusBadge status={items[0]!.status} /></span>
                 <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", shipped ? "text-success" : "text-muted-foreground")}>
                   <Truck className="size-3.5" />
                   {shipped ? t("Shipped {date}", { date: dateTime(items[0]!.shippedAt!) }) : t("Not shipped yet")}

@@ -1,4 +1,4 @@
-import type { OrderStatus, OrderView, Paginated, SupplierOrderSummary, SupplierProfileResponse } from "@marketplace/shared";
+import type { OrderStatus, OrderView, Paginated, PayoutView, SupplierPayoutSummary, SupplierEarnings, SupplierOrderSummary, SupplierProfileResponse } from "@marketplace/shared";
 import { apiFetch, toQuery } from "@/services/api-client";
 
 export interface SupplierDashboard {
@@ -7,6 +7,8 @@ export interface SupplierDashboard {
   totalOrders: number;
   pendingShipments: number;
   revenue: { allTime: string; last30Days: string };
+  /** After the platform commission. */
+  earnings: SupplierEarnings;
   recentOrders: Array<{
     id: string;
     orderNumber: string;
@@ -52,10 +54,12 @@ export const supplierApi = {
   dashboard: () => apiFetch<SupplierDashboard>("/supplier/dashboard"),
 
   profile: () => apiFetch<{ profile: SupplierProfileResponse }>("/supplier/profile"),
-  updateProfile: (fields: { storeName: string; description: string }, logo: File | null) => {
+  updateProfile: (
+    fields: { storeName: string; description: string; iban?: string; bankName?: string; accountHolder?: string },
+    logo: File | null,
+  ) => {
     const fd = new FormData();
-    fd.append("storeName", fields.storeName);
-    fd.append("description", fields.description);
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined) fd.append(k, v);
     if (logo) fd.append("logo", logo);
     return apiFetch<{ profile: SupplierProfileResponse; changed: string[] }>("/supplier/profile", { method: "PATCH", body: fd });
   },
@@ -79,4 +83,12 @@ export const supplierApi = {
   order: (id: string) => apiFetch<{ order: OrderView }>(`/supplier/orders/${id}`),
   ship: (id: string, trackingNumber?: string) =>
     apiFetch<{ order: OrderView }>(`/supplier/orders/${id}/ship`, { method: "POST", body: trackingNumber ? { trackingNumber } : {} }),
+  /** "I'm preparing it": tells the buyer the store has started. */
+  process: (id: string) => apiFetch<{ order: OrderView }>(`/supplier/orders/${id}/process`, { method: "POST" }),
+  /** The store can't fulfil its part: it is cancelled and the buyer refunded. */
+  cancel: (id: string, reason: string) =>
+    apiFetch<{ order: OrderView }>(`/supplier/orders/${id}/cancel`, { method: "POST", body: { reason } }),
+
+  payouts: () => apiFetch<SupplierPayoutSummary>("/supplier/payouts"),
+  payout: (id: string) => apiFetch<{ payout: PayoutView }>(`/supplier/payouts/${id}`),
 };

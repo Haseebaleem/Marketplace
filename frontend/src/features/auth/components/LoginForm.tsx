@@ -22,9 +22,19 @@ import { authApi } from "../services/authApi";
 const SHOW_DEMO = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === "true";
 
 const DEMO = [
+  // Several demo accounts per role: each click on "Buyer" or "Seller" fills the next one.
   { label: "Buyer", email: "buyer@demo.local", password: "Password123" },
+  { label: "Buyer", email: "buyer2@demo.local", password: "Password123" },
+  { label: "Buyer", email: "usman@demo.local", password: "Password123" },
   { label: "Seller", email: "northwind@demo.local", password: "Password123" },
-  { label: "Admin", email: "admin@marketplace.local", password: "ChangeMe123!" },
+  { label: "Seller", email: "urbanthreads@demo.local", password: "Password123" },
+  { label: "Seller", email: "homehearth@demo.local", password: "Password123" },
+  // A demo deployment seeds its own admin, so it can point this shortcut at it.
+  {
+    label: "Admin",
+    email: process.env.NEXT_PUBLIC_DEMO_ADMIN_EMAIL || "admin@marketplace.local",
+    password: process.env.NEXT_PUBLIC_DEMO_ADMIN_PASSWORD || "ChangeMe123!",
+  },
 ];
 
 export function LoginForm() {
@@ -35,6 +45,10 @@ export function LoginForm() {
   const { t } = useI18n();
   const config = usePublicConfig();
   const [nafathOpen, setNafathOpen] = useState(false);
+  /** Per role, which demo account its button filled last. */
+  const [picked, setPicked] = useState<Record<string, number>>({});
+  const accountsFor = (label: string) => DEMO.filter((d) => d.label === label);
+  const shortcuts = DEMO.filter((d, i) => DEMO.findIndex((x) => x.label === d.label) === i);
 
   const mutation = useMutation({
     mutationFn: authApi.login,
@@ -89,17 +103,24 @@ export function LoginForm() {
       {SHOW_DEMO && <div className="space-y-2 rounded-xl border border-dashed p-3">
         <p className="text-xs font-medium text-muted-foreground">{t("Demo accounts (after")} <code className="font-mono">npm run seed</code>)</p>
         <div className="flex flex-wrap gap-2">
-          {DEMO.map((d) => (
+          {shortcuts.map((d) => (
             <Button
-              key={d.email}
+              key={d.label}
               variant="outline"
               size="sm"
               onClick={() => {
-                form.setValue("email", d.email);
-                form.setValue("password", d.password);
+                const accounts = accountsFor(d.label);
+                const next = ((picked[d.label] ?? -1) + 1) % accounts.length;
+                setPicked((p) => ({ ...p, [d.label]: next }));
+                const pick = accounts[next]!;
+                form.setValue("email", pick.email);
+                form.setValue("password", pick.password);
               }}
             >
               {t(d.label)}
+              {accountsFor(d.label).length > 1 && picked[d.label] !== undefined && (
+                <span className="num text-muted-foreground">{picked[d.label]! + 1}/{accountsFor(d.label).length}</span>
+              )}
             </Button>
           ))}
         </div>

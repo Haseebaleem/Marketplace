@@ -43,7 +43,8 @@ export type AuditAction =
   | "NAFATH_REQUESTED"
   | "PAYMENT_STARTED"
   | "PAYMENT_REFUNDED"
-  | "PAYMENT_REFUND_FAILED";
+  | "PAYMENT_REFUND_FAILED"
+  | "PAYOUT_RECORDED";
 
 export interface AuditLogInput {
   userId?: string | null;

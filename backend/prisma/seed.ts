@@ -335,6 +335,7 @@ const ensureDemo = async () => {
 
   await ensureDemoOrders();
   await ensureDemoReviews();
+  await ensureDemoFinance();
 };
 
 /**
@@ -364,7 +365,7 @@ const ensureDemoReviews = async () => {
     for (const [slug] of plan) {
       const p = bySlug.get(slug);
       if (!p) continue;
-      const owned = await prisma.orderItem.count({ where: { productId: p.id, order: { buyerId: buyer.id, status: "DELIVERED" } } });
+      const owned = await prisma.orderItem.count({ where: { productId: p.id, order: { buyerId: buyer.id }, subOrder: { status: "DELIVERED" } } });
       if (!owned && p.stock > 0) missing.push(p);
     }
     if (missing.length > 0) {
@@ -444,6 +445,33 @@ const ensureDemoOrders = async () => {
   await orders.cancelOrderByBuyer(buyerActor, o5.id, "Ordered the wrong size", null);
 
   log("  + demo orders (delivered, partially shipped, paid, pending, cancelled)");
+};
+
+/** Example bank accounts so payouts can be tried. Test IBANs (valid checksum, not real accounts). */
+const DEMO_BANKS: Record<string, { iban: string; bankName: string }> = {
+  "northwind@demo.local": { iban: "SA0380000000608010167519", bankName: "Al Rajhi Bank" },
+  "urbanthreads@demo.local": { iban: "SA4210000001234567890123", bankName: "Saudi National Bank" },
+  "homehearth@demo.local": { iban: "SA5045000000987654321098", bankName: "Saudi Awwal Bank" },
+};
+
+/**
+ * Bank details for demo sellers that have none, and ZATCA documents for
+ * paid orders created before e-invoicing existed.
+ */
+const ensureDemoFinance = async () => {
+  for (const [email, bank] of Object.entries(DEMO_BANKS)) {
+    const user = await prisma.user.findUnique({ where: { email }, select: { supplierProfile: { select: { id: true, iban: true, storeName: true } } } });
+    const profile = user?.supplierProfile;
+    if (profile && !profile.iban) {
+      await prisma.supplierProfile.update({ where: { id: profile.id }, data: { ...bank, accountHolder: profile.storeName } });
+    }
+  }
+  const missing = await prisma.order.count({ where: { paidAt: { not: null }, invoices: { none: {} } } });
+  if (missing > 0) {
+    const invoices = await import("../src/services/invoice.service.js");
+    await invoices.backfillInvoices(500);
+    log(`  + ZATCA invoices for ${missing} paid orders`);
+  }
 };
 
 const main = async () => {

@@ -122,6 +122,7 @@ export const trackOrder = async (input: TrackOrderInput): Promise<TrackedOrder> 
       items: {
         orderBy: { productName: "asc" },
         include: {
+          subOrder: { select: { status: true } },
           product: {
             select: {
               slug: true,
@@ -160,6 +161,7 @@ export const trackOrder = async (input: TrackOrderInput): Promise<TrackedOrder> 
       storeName: stores.get(i.supplierId) ?? null,
       shippedAt: i.shippedAt?.toISOString() ?? null,
       trackingNumber: i.trackingNumber,
+      status: i.subOrder.status,
     })),
     timeline: order.statusHistory.map((h) => ({ status: h.status, createdAt: h.createdAt.toISOString() })),
   };

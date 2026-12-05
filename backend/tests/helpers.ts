@@ -19,7 +19,10 @@ const TABLES = [
   "Review",
   "AuditLog",
   "EmailQueue",
+  "Invoice",
   "OrderStatusHistory",
+  "SubOrder",
+  "Payout",
   "OrderItem",
   "Order",
   "CartItem",
@@ -160,6 +163,7 @@ export const placeOrder = async (
     status: string;
     totalAmount: string;
     items: Array<{ id: string; supplierId: string; productId: string; quantity: number }>;
+    subOrders: Array<{ id: string; number: string; supplierId: string; status: string; subtotal: string; commission: unknown }>;
   };
 };
 

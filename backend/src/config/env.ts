@@ -75,6 +75,24 @@ const envSchema = z.object({
   EMAIL_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).default(30_000),
   EMAIL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
   ORDER_EXPIRY_HOURS: z.coerce.number().positive().default(24),
+  /** Platform commission on each store's part of an order (0.1 = 10%). */
+  COMMISSION_RATE: z.coerce.number().min(0).max(0.5).default(0.1),
+  /**
+   * Days after delivery before a store's part can be paid out: the buyer's
+   * return window (7 days under the KSA E-Commerce Law). 0 pays on delivery.
+   */
+  PAYOUT_HOLD_DAYS: z.coerce.number().int().min(0).max(60).default(7),
+
+  // ZATCA e-invoicing: the seller on every tax invoice (the marketplace).
+  ZATCA_SELLER_NAME: z.string().min(1).default("Marketplace"),
+  /** 15 digits, starting and ending with 3. The default is ZATCA's sandbox example. */
+  ZATCA_VAT_NUMBER: z.string().regex(/^3\d{13}3$/, "ZATCA_VAT_NUMBER must be 15 digits starting and ending with 3").default("399999999900003"),
+  ZATCA_CR_NUMBER: z.string().default("1010010000"),
+  ZATCA_STREET: z.string().default("King Fahd Road"),
+  ZATCA_BUILDING: z.string().default("1234"),
+  ZATCA_DISTRICT: z.string().default("Al Olaya"),
+  ZATCA_CITY: z.string().default("Riyadh"),
+  ZATCA_POSTAL_CODE: z.string().default("12211"),
   ORDER_EXPIRY_JOB_INTERVAL_MS: z.coerce.number().int().min(1000).default(5 * 60_000),
 
   /** Public address of this API (Moyasar posts payment callbacks to it). */

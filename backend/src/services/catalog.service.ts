@@ -261,7 +261,7 @@ export const relatedProducts = async (
 /** "Frequently bought together": other products from orders that contained this one. */
 export const boughtTogether = async (productId: string, take = 4): Promise<ProductCard[]> => {
   const orders = await prisma.orderItem.findMany({
-    where: { productId, order: { status: { notIn: ["CANCELLED", "PENDING"] } } },
+    where: { productId, subOrder: { status: { notIn: ["CANCELLED", "PENDING"] } } },
     select: { orderId: true },
     orderBy: { order: { createdAt: "desc" } },
     take: 200,

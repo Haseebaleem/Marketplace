@@ -5,9 +5,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ExternalLink, ImagePlus } from "lucide-react";
+import { ExternalLink, ImagePlus, Landmark } from "lucide-react";
 import { z } from "zod";
-import { storeNameSchema } from "@marketplace/shared";
+import { isValidSaudiIban, normalizeIban, storeNameSchema } from "@marketplace/shared";
 import { PageHeader } from "@/components/common/PageHeader";
 import { TextField } from "@/components/forms/TextField";
 import { TextareaField } from "@/components/forms/TextareaField";
@@ -24,6 +24,12 @@ import { useI18n } from "@/i18n/I18nProvider";
 const schema = z.object({
   storeName: storeNameSchema,
   description: z.string().trim().max(2000, "Description must be at most 2000 characters"),
+  iban: z
+    .string()
+    .transform(normalizeIban)
+    .refine((v) => v === "" || isValidSaudiIban(v), "Enter a valid Saudi IBAN (SA followed by 22 digits)"),
+  bankName: z.string().trim().max(100),
+  accountHolder: z.string().trim().max(120),
 });
 type Values = z.output<typeof schema>;
 
@@ -36,11 +42,17 @@ export default function StoreProfilePage() {
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   const { data: profile, isLoading } = useQuery({ queryKey: queryKeys.supplierProfile, queryFn: async () => (await supplierApi.profile()).profile });
-  const form = useForm({ resolver: zodResolver(schema), defaultValues: { storeName: "", description: "" } });
+  const form = useForm({ resolver: zodResolver(schema), defaultValues: { storeName: "", description: "", iban: "", bankName: "", accountHolder: "" } });
   const { errors } = form.formState;
 
   useEffect(() => {
-    if (profile) form.reset({ storeName: profile.storeName, description: profile.description ?? "" });
+    if (profile) form.reset({
+      storeName: profile.storeName,
+      description: profile.description ?? "",
+      iban: profile.iban ?? "",
+      bankName: profile.bankName ?? "",
+      accountHolder: profile.accountHolder ?? "",
+    });
   }, [profile, form]);
 
   const save = useMutation({
@@ -73,7 +85,7 @@ export default function StoreProfilePage() {
         actions={profile && <ButtonLink href={`/stores/${profile.storeSlug}`} target="_blank" variant="outline" size="sm"><ExternalLink /> {t("View store")}</ButtonLink>}
       />
       <form onSubmit={form.handleSubmit((v) => save.mutate(v))} noValidate className="space-y-6">
-        <Card>
+        <Card data-tour="store-profile">
           <CardHeader>
             <CardTitle>{t("Public profile")}</CardTitle>
             <CardDescription>
@@ -112,7 +124,20 @@ export default function StoreProfilePage() {
             <TextareaField name="description" label={t("Description")} rows={4} optional register={form.register} error={errors.description?.message} />
           </CardContent>
         </Card>
-        <div className="flex justify-end">
+        <Card data-tour="store-bank">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Landmark className="size-4 text-primary" /> {t("Payout bank account")}</CardTitle>
+            <CardDescription>{t("Where the marketplace sends your earnings. Only admins see it, to make the transfer.")}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <TextField name="iban" label={t("IBAN")} register={form.register} error={errors.iban?.message} placeholder="SA03 8000 0000 6080 1016 7519" dir="ltr" autoComplete="off" hint={t("Saudi IBAN: SA followed by 22 digits, from your bank app.")} />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField name="bankName" label={t("Bank")} optional register={form.register} error={errors.bankName?.message} placeholder={t("e.g. {example}", { example: t("Al Rajhi Bank") })} />
+              <TextField name="accountHolder" label={t("Account holder")} optional register={form.register} error={errors.accountHolder?.message} />
+            </div>
+          </CardContent>
+        </Card>
+        <div className="flex justify-end" data-tour="store-save">
           <Button type="submit" loading={save.isPending} disabled={!form.formState.isDirty && !logo}>{t("Save changes")}</Button>
         </div>
       </form>

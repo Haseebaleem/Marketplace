@@ -60,3 +60,60 @@
 .chart .chart-cursor { fill: var(--accent); opacity: 0.6; }
 .chart .recharts-surface:focus,
 .chart .recharts-wrapper:focus { outline: none; }
+
+/* Printing an invoice: only the document, on white, without the app around it. */
+@media print {
+  body:has(.print-area) * { visibility: hidden; }
+  body:has(.print-area) .print-area,
+  body:has(.print-area) .print-area * { visibility: visible; }
+  body:has(.print-area) .print-area {
+    position: absolute;
+    inset: 0 0 auto 0;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    background: #fff;
+    color: #000;
+  }
+  .no-print { display: none !important; }
+}
+
+/* Toasts: a neutral card, white in light mode and dark in dark mode. The
+   type (success, error…) is carried by the icon's colour. */
+[data-sonner-toaster] {
+  --normal-bg: #ffffff;
+  --normal-border: var(--border);
+  --normal-text: var(--foreground);
+  --width: 360px;
+}
+[data-sonner-toaster][data-sonner-theme="dark"] {
+  --normal-bg: var(--popover);
+  --normal-border: var(--border);
+  --normal-text: var(--popover-foreground);
+}
+[data-sonner-toast].app-toast {
+  --toast-accent: var(--muted-foreground);
+  border-radius: 14px;
+  padding: 14px 16px;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  border: 1px solid var(--normal-border);
+  box-shadow: 0 12px 32px -14px rgb(15 23 42 / 0.28), 0 2px 6px rgb(15 23 42 / 0.06);
+}
+[data-sonner-toaster][data-sonner-theme="dark"] [data-sonner-toast].app-toast {
+  box-shadow: 0 14px 36px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.02);
+}
+[data-sonner-toast].app-toast[data-type="success"] { --toast-accent: var(--success); }
+[data-sonner-toast].app-toast[data-type="error"] { --toast-accent: var(--danger); }
+[data-sonner-toast].app-toast[data-type="warning"] { --toast-accent: var(--warning); }
+[data-sonner-toast].app-toast[data-type="info"] { --toast-accent: var(--info); }
+[data-sonner-toast].app-toast [data-icon] { color: var(--toast-accent); }
+[data-sonner-toast].app-toast [data-title] { font-weight: 600; }
+[data-sonner-toast].app-toast [data-description] { color: var(--muted-foreground); }
+[data-sonner-toast].app-toast [data-close-button] {
+  background: var(--normal-bg);
+  border-color: var(--normal-border);
+  color: var(--muted-foreground);
+}
+[data-sonner-toast].app-toast [data-close-button]:hover { color: var(--normal-text); }

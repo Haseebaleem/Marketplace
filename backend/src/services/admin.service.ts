@@ -15,6 +15,7 @@ import type {
 } from "@marketplace/shared";
 import { orderStatusSchema } from "@marketplace/shared";
 import { prisma } from "../config/prisma.js";
+import { env } from "../config/env.js";
 import {
   ConflictError,
   ForbiddenError,
@@ -48,14 +49,16 @@ export const getAdminDashboard = async (): Promise<AdminDashboard> => {
     prisma.product.count({ where: { active: true, flagged: false } }),
     prisma.product.count({ where: { flagged: true } }),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.$queryRaw<Array<{ all_time: string | null; last_30: string | null }>>`
+    // Revenue counts each store's part on its own: a store that cancelled
+    // its part doesn't count, even when the rest of the order went ahead.
+    prisma.$queryRaw<Array<{ all_time: string | null; last_30: string | null; commission_all: string | null; commission_30: string | null }>>`
       SELECT
-        COALESCE(SUM(oi."productPrice" * oi."quantity"), 0)::text AS all_time,
-        COALESCE(SUM(oi."productPrice" * oi."quantity")
-          FILTER (WHERE o."createdAt" >= NOW() - INTERVAL '30 days'), 0)::text AS last_30
-      FROM "OrderItem" oi
-      JOIN "Order" o ON o."id" = oi."orderId"
-      WHERE o."status"::text IN ${REVENUE_SQL_STATUSES}
+        COALESCE(SUM(s."subtotal"), 0)::text AS all_time,
+        COALESCE(SUM(s."subtotal") FILTER (WHERE s."createdAt" >= NOW() - INTERVAL '30 days'), 0)::text AS last_30,
+        COALESCE(SUM(s."commissionAmount"), 0)::text AS commission_all,
+        COALESCE(SUM(s."commissionAmount") FILTER (WHERE s."createdAt" >= NOW() - INTERVAL '30 days'), 0)::text AS commission_30
+      FROM "SubOrder" s
+      WHERE s."status"::text IN ${REVENUE_SQL_STATUSES}
     `,
     // One row per day for the last 30 days, zero-filled so the chart has no gaps.
     // Days are formatted in SQL (in the database's time zone) — converting a
@@ -70,13 +73,12 @@ export const getAdminDashboard = async (): Promise<AdminDashboard> => {
         ) AS day
       ),
       paid AS (
-        SELECT date_trunc('day', o."createdAt") AS day,
-               o."id",
-               SUM(oi."productPrice" * oi."quantity") AS amount
-        FROM "Order" o
-        JOIN "OrderItem" oi ON oi."orderId" = o."id"
-        WHERE o."status"::text IN ${REVENUE_SQL_STATUSES}
-          AND o."createdAt" >= date_trunc('day', NOW()) - INTERVAL '29 days'
+        SELECT date_trunc('day', s."createdAt") AS day,
+               s."orderId" AS "id",
+               SUM(s."subtotal") AS amount
+        FROM "SubOrder" s
+        WHERE s."status"::text IN ${REVENUE_SQL_STATUSES}
+          AND s."createdAt" >= date_trunc('day', NOW()) - INTERVAL '29 days'
         GROUP BY 1, 2
       )
       SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
@@ -93,9 +95,9 @@ export const getAdminDashboard = async (): Promise<AdminDashboard> => {
              SUM(oi."productPrice" * oi."quantity")::text AS revenue,
              SUM(oi."quantity") AS units
       FROM "OrderItem" oi
-      JOIN "Order" o ON o."id" = oi."orderId"
+      JOIN "SubOrder" s ON s."id" = oi."subOrderId"
       LEFT JOIN "SupplierProfile" sp ON sp."userId" = oi."supplierId"
-      WHERE o."status"::text IN ${REVENUE_SQL_STATUSES}
+      WHERE s."status"::text IN ${REVENUE_SQL_STATUSES}
       GROUP BY oi."supplierId", sp."storeName"
       ORDER BY SUM(oi."productPrice" * oi."quantity") DESC
       LIMIT 5
@@ -127,6 +129,11 @@ export const getAdminDashboard = async (): Promise<AdminDashboard> => {
     revenue: {
       allTime: Number(totals?.all_time ?? 0).toFixed(2),
       last30Days: Number(totals?.last_30 ?? 0).toFixed(2),
+    },
+    commission: {
+      allTime: Number(totals?.commission_all ?? 0).toFixed(2),
+      last30Days: Number(totals?.commission_30 ?? 0).toFixed(2),
+      rate: env.COMMISSION_RATE.toFixed(4),
     },
     revenueByDay: revenueByDay.map((r) => ({
       date: r.day,

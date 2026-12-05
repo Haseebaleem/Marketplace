@@ -38,7 +38,7 @@ export function ChangePasswordCard() {
   });
 
   return (
-    <Card>
+    <Card data-tour="password">
       <CardHeader>
         <CardTitle>{t("Password")}</CardTitle>
         <CardDescription>{t("Changing it signs you out on every other device.")}</CardDescription>

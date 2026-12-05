@@ -2,6 +2,8 @@ import type {
   BuyerProfileUpdate,
   BuyerProfileView,
   CheckoutInput,
+  InvoiceSummary,
+  InvoiceView,
   Locale,
   PaymentSessionResponse,
   MockPaymentInput,
@@ -25,6 +27,16 @@ export const buyerApi = {
   /** Back from Moyasar: the API re-reads the payment from the gateway. */
   verifyPayment: (id: string) => apiFetch<OrderResponse>(`/orders/${id}/payment-verify`, { method: "POST" }),
   confirmDelivery: (id: string) => apiFetch<OrderResponse>(`/orders/${id}/confirm-delivery`, { method: "POST" }),
+  /** One store's parcel arrived. */
+  confirmStoreDelivery: (id: string, subOrderId: string) =>
+    apiFetch<OrderResponse>(`/orders/${id}/stores/${subOrderId}/confirm-delivery`, { method: "POST" }),
+  /** Drop one store's part of a paid order before it starts; refunded. */
+  cancelStore: (id: string, subOrderId: string) =>
+    apiFetch<OrderResponse>(`/orders/${id}/stores/${subOrderId}/cancel`, { method: "POST", body: {} }),
+
+  /** ZATCA tax invoice and credit notes for a paid order. */
+  invoices: (id: string) => apiFetch<{ invoices: InvoiceSummary[] }>(`/orders/${id}/invoices`),
+  invoice: (id: string, invoiceId: string) => apiFetch<{ invoice: InvoiceView }>(`/orders/${id}/invoices/${invoiceId}`),
 
   profile: () => apiFetch<{ profile: BuyerProfileView }>("/buyer/profile"),
   updateProfile: (input: BuyerProfileUpdate) =>

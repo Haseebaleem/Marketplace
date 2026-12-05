@@ -109,11 +109,33 @@ export interface OrderItemView {
   imageUrl: string | null;
   shippedAt: string | null;
   trackingNumber: string | null;
+  subOrderId: string;
+}
+
+/** One store's part of an order. */
+export interface SubOrderView {
+  id: string;
+  number: string;
+  supplierId: string;
+  storeName: string | null;
+  storeSlug: string | null;
+  status: OrderStatus;
+  subtotal: string;
+  trackingNumber: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  cancelledAt: string | null;
+  refundedAt: string | null;
+  /** Platform commission and the seller's payout: sellers and admins only. */
+  commission: { rate: string; amount: string; payout: string } | null;
 }
 
 export interface OrderStatusHistoryView {
   id: string;
   status: OrderStatus;
+  /** Set when the change was to one store's part. */
+  subOrderId: string | null;
+  storeName: string | null;
   notes: string | null;
   createdAt: string;
   changedBy: { id: string; name: string; role: Role } | null;
@@ -132,6 +154,8 @@ export interface OrderView {
   /** When a PENDING order will be auto-cancelled; null otherwise. */
   expiresAt: string | null;
   items: OrderItemView[];
+  /** One per store; a seller sees only their own. */
+  subOrders: SubOrderView[];
   statusHistory: OrderStatusHistoryView[];
   buyer: { id: string; name: string; email: string } | null;
   /** Always SAR: the currency the order was charged in. */
@@ -149,13 +173,30 @@ export interface OrderSummary {
   totalAmount: string;
   itemCount: number;
   createdAt: string;
+  /** How many stores the order is split across. */
+  storeCount: number;
   buyer?: { id: string; name: string; email: string };
 }
 
-/** Supplier's view of an order: only their own lines and their subtotal. */
+/**
+ * Supplier's view of an order: their own sub-order. `status` and
+ * `orderNumber` are the sub-order's; `id` is the parent order's.
+ */
 export interface SupplierOrderSummary extends OrderSummary {
+  subOrderId: string;
   supplierSubtotal: string;
+  commissionAmount: string;
+  payoutAmount: string;
   allShipped: boolean;
+}
+
+/** What a seller has earned, after the platform commission. */
+export interface SupplierEarnings {
+  commissionRate: string;
+  /** Delivered: owed to the seller. */
+  earned: { gross: string; commission: string; payout: string };
+  /** Paid but not delivered yet. */
+  pending: { gross: string; commission: string; payout: string };
 }
 
 export interface BuyerProfileView {
@@ -170,6 +211,8 @@ export interface AdminDashboard {
   products: { total: number; active: number; flagged: number };
   orders: { total: number; byStatus: Record<OrderStatus, number> };
   revenue: { allTime: string; last30Days: string };
+  /** Platform commission on paid store orders (cancelled/refunded excluded). */
+  commission: { allTime: string; last30Days: string; rate: string };
   revenueByDay: Array<{ date: string; revenue: string; orders: number }>;
   topSuppliers: Array<{ supplierId: string; storeName: string; revenue: string; unitsSold: number }>;
 }
@@ -284,6 +327,8 @@ export interface TrackedOrderItem {
   storeName: string | null;
   shippedAt: string | null;
   trackingNumber: string | null;
+  /** The store's part's status. */
+  status: OrderStatus;
 }
 
 /** Public tracking view: no address, payment or buyer details. */

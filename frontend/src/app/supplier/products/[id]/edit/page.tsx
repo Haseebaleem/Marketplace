@@ -118,7 +118,7 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
         </div>
       )}
 
-      <Card>
+      <Card data-tour="listed">
         <CardContent className="flex items-center justify-between gap-4 pt-5">
           <div>
             <p className="text-sm font-medium">{t("Listed for buyers")}</p>
@@ -136,11 +136,11 @@ export default function EditProductPage({ params }: { params: Promise<{ id: stri
           </CardContent>
         </Card>
         <div className="flex justify-end">
-          <Button type="submit" loading={save.isPending} disabled={!form.formState.isDirty}>{t("Save changes")}</Button>
+          <Button type="submit" data-tour="save" loading={save.isPending} disabled={!form.formState.isDirty}>{t("Save changes")}</Button>
         </div>
       </form>
 
-      <Card>
+      <Card data-tour="images">
         <CardHeader>
           <CardTitle>{t("Images")}</CardTitle>
           <CardDescription>

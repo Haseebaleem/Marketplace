@@ -105,7 +105,7 @@ export const listProductReviews = async (
 /** A buyer may review a product once one of their orders containing it is delivered. */
 const hasDeliveredPurchase = async (buyerId: string, productId: string) =>
   (await prisma.orderItem.count({
-    where: { productId, order: { buyerId, status: "DELIVERED" } },
+    where: { productId, order: { buyerId }, subOrder: { status: "DELIVERED" } },
   })) > 0;
 
 export const reviewEligibility = async (buyerId: string, productId: string): Promise<ReviewEligibility> => {
@@ -154,7 +154,7 @@ export const deleteReview = async (buyerId: string, productId: string) => {
 /** Everything the buyer has received, newest delivery first, with their review if any. */
 export const listReviewablePurchases = async (buyerId: string): Promise<ReviewablePurchase[]> => {
   const items = await prisma.orderItem.findMany({
-    where: { order: { buyerId, status: "DELIVERED" } },
+    where: { order: { buyerId }, subOrder: { status: "DELIVERED" } },
     orderBy: { order: { updatedAt: "desc" } },
     take: 300,
     select: {

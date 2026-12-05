@@ -47,6 +47,8 @@ export function useBuyerOrder(id: string) {
     }),
     verifyPayment: useMutation({ mutationFn: () => buyerApi.verifyPayment(id), onSuccess: updated(""), onError: failed }),
     confirmDelivery: useMutation({ mutationFn: () => buyerApi.confirmDelivery(id), onSuccess: updated("Thanks for confirming!"), onError: failed }),
+    confirmStore: useMutation({ mutationFn: (subOrderId: string) => buyerApi.confirmStoreDelivery(id, subOrderId), onSuccess: updated("Thanks for confirming!"), onError: failed }),
+    cancelStore: useMutation({ mutationFn: (subOrderId: string) => buyerApi.cancelStore(id, subOrderId), onSuccess: updated("Cancelled. That store's amount is on its way back to you."), onError: failed }),
   };
 }
 

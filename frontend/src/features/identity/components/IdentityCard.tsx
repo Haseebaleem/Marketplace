@@ -26,7 +26,7 @@ export function IdentityCard({ required = false }: { required?: boolean }) {
 
   const verified = user.identityVerified;
   return (
-    <Card>
+    <Card data-tour="identity">
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2">
           <NafathMark className="size-5" /> {t("Identity verification (Nafath)")}

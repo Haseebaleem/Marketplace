@@ -56,7 +56,7 @@ export default function OrdersPage() {
                 <Card className="flex items-center justify-between gap-4 p-4 transition-colors group-hover:border-primary/40">
                   <div className="min-w-0">
                     <p className="num font-medium">{o.orderNumber}</p>
-                    <p className="text-xs text-muted-foreground">{dateTime(o.createdAt)} · {tp(o.itemCount, "{count} item", "{count} items")}</p>
+                    <p className="text-xs text-muted-foreground">{dateTime(o.createdAt)} · {tp(o.itemCount, "{count} item", "{count} items")}{o.storeCount > 1 && <> · {tp(o.storeCount, "{count} store", "{count} stores")}</>}</p>
                   </div>
                   <div className="flex items-center gap-3">
                     <OrderStatusBadge status={o.status} />

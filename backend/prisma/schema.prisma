@@ -57,17 +57,17 @@ enum EmailStatus {
 }
 
 model User {
-  id            String   @id @default(uuid())
-  email         String   @unique
+  id            String  @id @default(uuid())
+  email         String  @unique
   password      String
   name          String
-  role          Role     @default(BUYER)
-  suspended     Boolean  @default(false)
-  emailVerified Boolean  @default(false)
+  role          Role    @default(BUYER)
+  suspended     Boolean @default(false)
+  emailVerified Boolean @default(false)
   /// Bumped on password change/reset: tokens issued before it stop working.
-  tokenVersion  Int      @default(0)
+  tokenVersion  Int     @default(0)
   /// Language for emails; follows the language the user picks on the site.
-  locale        Locale   @default(ar)
+  locale        Locale  @default(ar)
 
   /// Identity verified through Nafath. The national ID itself is never stored:
   /// only a keyed hash (one identity, one account) and its last 4 digits.
@@ -76,14 +76,17 @@ model User {
   nationalIdLast4    String?
   verifiedNameAr     String?
   verifiedNameEn     String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   supplierProfile SupplierProfile?
   buyerProfile    BuyerProfile?
   products        Product[]
   cartItems       CartItem[]
   orders          Order[]
+  subOrders       SubOrder[]
+  payouts         Payout[]             @relation("SupplierPayouts")
+  payoutsRecorded Payout[]             @relation("PayoutsRecorded")
   auditLogs       AuditLog[]
   statusChanges   OrderStatusHistory[]
   passwordResets  PasswordResetToken[]
@@ -96,13 +99,17 @@ model User {
 }
 
 model SupplierProfile {
-  id          String  @id @default(uuid())
-  userId      String  @unique
-  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  storeName   String
-  storeSlug   String  @unique
-  description String?
-  logoUrl     String?
+  id            String  @id @default(uuid())
+  userId        String  @unique
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeName     String
+  storeSlug     String  @unique
+  description   String?
+  logoUrl       String?
+  /// Where payouts are sent: a Saudi IBAN (SA + 22 digits), stored without spaces.
+  iban          String?
+  bankName      String?
+  accountHolder String?
 
   @@index([storeSlug])
 }
@@ -130,31 +137,31 @@ model Category {
 }
 
 model Product {
-  id          String         @id @default(uuid())
-  supplierId  String
-  supplier    User           @relation(fields: [supplierId], references: [id], onDelete: Cascade)
-  categoryId  String
-  category    Category       @relation(fields: [categoryId], references: [id])
-  name        String
-  slug        String         @unique
-  description String         @db.Text
-  price       Decimal        @db.Decimal(10, 2)
-  stock       Int            @default(0)
-  active      Boolean        @default(true)
+  id           String         @id @default(uuid())
+  supplierId   String
+  supplier     User           @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category       @relation(fields: [categoryId], references: [id])
+  name         String
+  slug         String         @unique
+  description  String         @db.Text
+  price        Decimal        @db.Decimal(10, 2)
+  stock        Int            @default(0)
+  active       Boolean        @default(true)
   // Admin moderation: a flagged product is hidden from the storefront and
   // cannot be added to carts until an admin clears the flag.
-  flagged     Boolean        @default(false)
-  flagReason  String?
+  flagged      Boolean        @default(false)
+  flagReason   String?
   /// Denormalised from visible reviews; kept in step inside the review transaction.
-  ratingAvg   Decimal        @default(0) @db.Decimal(3, 2)
-  ratingCount Int            @default(0)
-  images      ProductImage[]
-  cartItems   CartItem[]
-  orderItems  OrderItem[]
-  reviews     Review[]
+  ratingAvg    Decimal        @default(0) @db.Decimal(3, 2)
+  ratingCount  Int            @default(0)
+  images       ProductImage[]
+  cartItems    CartItem[]
+  orderItems   OrderItem[]
+  reviews      Review[]
   wishlistedBy WishlistItem[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
   @@index([supplierId])
   @@index([categoryId])
@@ -200,6 +207,9 @@ model Order {
   paidAt          DateTime?
   paymentRef      String?
   payments        Payment[]
+  /// One per store: each seller fulfils, cancels and is paid out separately.
+  subOrders       SubOrder[]
+  invoices        Invoice[]
   items           OrderItem[]
   statusHistory   OrderStatusHistory[]
   createdAt       DateTime             @default(now())
@@ -210,10 +220,125 @@ model Order {
   @@index([createdAt])
 }
 
+/// The part of an order one store fulfils. The parent order's status is
+/// derived from its sub-orders (see deriveOrderStatus).
+model SubOrder {
+  id               String               @id @default(uuid())
+  /// Parent order number plus a suffix, e.g. ORD-20261205-7F290E-2.
+  number           String               @unique
+  orderId          String
+  order            Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  supplierId       String
+  supplier         User                 @relation(fields: [supplierId], references: [id])
+  status           OrderStatus          @default(PENDING)
+  /// What the buyer pays for this store's items (VAT included).
+  subtotal         Decimal              @db.Decimal(10, 2)
+  /// Snapshot of the platform commission when the order was placed (0.1000 = 10%).
+  commissionRate   Decimal              @db.Decimal(5, 4)
+  commissionAmount Decimal              @db.Decimal(10, 2)
+  /// subtotal - commissionAmount: what the seller is owed once delivered.
+  payoutAmount     Decimal              @db.Decimal(10, 2)
+  /// The payout that paid the seller for this part.
+  payoutId         String?
+  payout           Payout?              @relation("PayoutCredits", fields: [payoutId], references: [id])
+  /// Refunded after it was paid out: the payout that took it back.
+  clawbackPayoutId String?
+  clawbackPayout   Payout?              @relation("PayoutDebits", fields: [clawbackPayoutId], references: [id])
+  invoices         Invoice[]
+  trackingNumber   String?
+  shippedAt        DateTime?
+  deliveredAt      DateTime?
+  cancelledAt      DateTime?
+  refundedAt       DateTime?
+  items            OrderItem[]
+  statusHistory    OrderStatusHistory[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@unique([orderId, supplierId])
+  @@index([supplierId, createdAt])
+  @@index([status])
+  @@index([supplierId, status, payoutId])
+}
+
+/// Money sent to a seller for delivered sub-orders, minus parts refunded
+/// after an earlier payout. Recorded by an admin after the bank transfer.
+model Payout {
+  id          String     @id @default(uuid())
+  number      String     @unique
+  supplierId  String
+  supplier    User       @relation("SupplierPayouts", fields: [supplierId], references: [id])
+  /// What was transferred: payouts of the credits minus the debits.
+  amount      Decimal    @db.Decimal(10, 2)
+  grossAmount Decimal    @db.Decimal(10, 2)
+  commission  Decimal    @db.Decimal(10, 2)
+  deductions  Decimal    @db.Decimal(10, 2)
+  /// The bank transfer reference.
+  reference   String
+  note        String?
+  /// Snapshot of where it was sent.
+  iban        String
+  bankName    String?
+  createdById String
+  createdBy   User       @relation("PayoutsRecorded", fields: [createdById], references: [id])
+  credits     SubOrder[] @relation("PayoutCredits")
+  debits      SubOrder[] @relation("PayoutDebits")
+  createdAt   DateTime   @default(now())
+
+  @@index([supplierId, createdAt])
+  @@index([createdAt])
+}
+
+enum InvoiceType {
+  INVOICE
+  CREDIT_NOTE
+}
+
+/// ZATCA simplified tax invoice (B2C) or credit note. Every document is
+/// chained to the previous one by hash (PIH) and counted (ICV), and carries
+/// the TLV QR code the e-invoicing rules require.
+model Invoice {
+  id           String      @id @default(uuid())
+  number       String      @unique
+  type         InvoiceType
+  /// Invoice Counter Value: 1, 2, 3… across every document, never reused.
+  icv          Int         @unique
+  uuid         String      @unique
+  orderId      String
+  order        Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Credit notes for one store's part.
+  subOrderId   String?
+  subOrder     SubOrder?   @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  /// A credit note's original invoice.
+  refInvoiceId String?
+  refInvoice   Invoice?    @relation("CreditNotes", fields: [refInvoiceId], references: [id])
+  creditNotes  Invoice[]   @relation("CreditNotes")
+  reason       String?
+  issuedAt     DateTime
+  totalExclVat Decimal     @db.Decimal(10, 2)
+  vatAmount    Decimal     @db.Decimal(10, 2)
+  totalInclVat Decimal     @db.Decimal(10, 2)
+  /// The lines as issued (name, quantity, unit and line amounts).
+  lines        Json
+  buyerName    String
+  /// Hash of the previous document (PIH) and of this one, base64 SHA-256.
+  previousHash String
+  hash         String
+  /// Base64 TLV: seller, VAT number, time, total, VAT.
+  qr           String
+  xml          String      @db.Text
+  createdAt    DateTime    @default(now())
+
+  @@index([orderId])
+  @@index([issuedAt])
+}
+
 model OrderItem {
   id             String    @id @default(uuid())
   orderId        String
   order          Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subOrderId     String
+  subOrder       SubOrder  @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
   productId      String
   product        Product   @relation(fields: [productId], references: [id])
   supplierId     String
@@ -224,6 +349,7 @@ model OrderItem {
   trackingNumber String?
 
   @@index([orderId])
+  @@index([subOrderId])
   @@index([supplierId])
   @@index([productId])
 }
@@ -233,6 +359,9 @@ model OrderStatusHistory {
   orderId     String
   order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
   status      OrderStatus
+  /// Set when the change was to one store's part; null for the whole order.
+  subOrderId  String?
+  subOrder    SubOrder?   @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
   // Null when the transition was made by the system (e.g. order expiry job).
   changedById String?
   changedBy   User?       @relation(fields: [changedById], references: [id])
@@ -336,48 +465,50 @@ model ContactMessage {
 
 /// One attempt to pay an order through the payment provider (e.g. a Moyasar invoice).
 model Payment {
-  id          String        @id @default(uuid())
-  orderId     String
-  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  provider    String
+  id             String        @id @default(uuid())
+  orderId        String
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider       String
   /// The provider's checkout object (Moyasar invoice id).
-  providerRef String        @unique
+  providerRef    String        @unique
   /// The provider's payment id once a payment succeeds (needed for refunds).
-  paymentId   String?
+  paymentId      String?
   /// Card scheme or wallet reported by the gateway (mada, visa, master, applepay, stcpay).
-  method      String?
-  status      PaymentStatus @default(PENDING)
+  method         String?
+  status         PaymentStatus @default(PENDING)
   /// Smallest currency unit (halalas for SAR).
-  amount      Int
-  currency    String
-  checkoutUrl String?
-  failureNote String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  amount         Int
+  /// Halalas already sent back (one store's part at a time, or all of it).
+  refundedAmount Int           @default(0)
+  currency       String
+  checkoutUrl    String?
+  failureNote    String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   @@index([orderId, createdAt])
 }
 
 /// A Nafath approval request: the user confirms the shown number in the Nafath app.
 model NafathRequest {
-  id             String        @id @default(uuid())
-  purpose        NafathPurpose
+  id              String        @id @default(uuid())
+  purpose         NafathPurpose
   /// Set for VERIFY (the signed-in user); for LOGIN, filled in when it completes.
-  userId         String?
-  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  nationalIdHash String
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nationalIdHash  String
   nationalIdLast4 String
   /// Provider transaction id and the number shown to the user.
-  transId        String        @unique
-  random         String
-  status         NafathStatus  @default(WAITING)
-  personNameAr   String?
-  personNameEn   String?
+  transId         String        @unique
+  random          String
+  status          NafathStatus  @default(WAITING)
+  personNameAr    String?
+  personNameEn    String?
   /// LOGIN: the session token is handed out once, then cleared.
-  consumedAt     DateTime?
-  expiresAt      DateTime
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  consumedAt      DateTime?
+  expiresAt       DateTime
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@index([nationalIdHash, createdAt])
 }

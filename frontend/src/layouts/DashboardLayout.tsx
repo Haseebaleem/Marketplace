@@ -3,6 +3,7 @@ import type { NavArea } from "@/constants/navigation";
 import { MobileNav } from "@/components/layout/MobileNav";
 import { Sidebar } from "@/components/layout/sidebar/Sidebar";
 import { Topbar } from "@/components/layout/topbar/Topbar";
+import { GuidedTour } from "@/features/tour/GuidedTour";
 
 /** Sidebar + topbar shell shared by the seller and admin areas. */
 export function DashboardLayout({ nav, title, children }: { nav: NavArea; title: string; children: ReactNode }) {
@@ -14,6 +15,7 @@ export function DashboardLayout({ nav, title, children }: { nav: NavArea; title:
         <Topbar title={title} />
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
       </div>
+      <GuidedTour />
     </div>
   );
 }

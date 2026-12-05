@@ -55,7 +55,7 @@ export default function AdminMessagesPage() {
       {data && data.data.length === 0 && <EmptyState icon={Inbox} title={filters.resolved === "false" ? t("Inbox zero") : t("No messages")} description={filters.resolved === "false" ? t("Every message has been handled.") : undefined} />}
       <div className="space-y-3">
         {data?.data.map((m) => (
-          <Card key={m.id} className="space-y-3 p-5">
+          <Card data-tour="list-item" key={m.id} className="space-y-3 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <p className="font-semibold">{m.subject}</p>

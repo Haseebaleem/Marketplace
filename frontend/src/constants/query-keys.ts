@@ -24,6 +24,8 @@ export const queryKeys = {
   supplierProduct: (id: string) => ["supplier", "product", id] as const,
   supplierOrders: (page: number, status: string) => ["supplier", "orders", page, status] as const,
   supplierOrder: (id: string) => ["supplier", "order", id] as const,
+  supplierPayouts: ["supplier", "payouts"] as const,
+  supplierPayout: (id: string) => ["supplier", "payout", id] as const,
 
   admin: ["admin"] as const,
   adminDashboard: ["admin", "dashboard"] as const,
@@ -35,4 +37,11 @@ export const queryKeys = {
   adminAudit: (params: object) => ["admin", "audit", params] as const,
   adminReviews: (params: object) => ["admin", "reviews", params] as const,
   adminMessages: (params: object) => ["admin", "messages", params] as const,
+  adminPayouts: ["admin", "payouts"] as const,
+  adminPayoutHistory: (params: object) => ["admin", "payouts", "history", params] as const,
+  adminPayout: (id: string) => ["admin", "payout", id] as const,
+  adminInvoices: (params: object) => ["admin", "invoices", params] as const,
+  adminInvoice: (id: string) => ["admin", "invoice", id] as const,
+  orderInvoices: (orderId: string) => ["orders", "invoices", orderId] as const,
+  orderInvoice: (orderId: string, id: string) => ["orders", "invoice", orderId, id] as const,
 };

@@ -68,7 +68,7 @@ export default function AdminCategoriesPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("Categories")} description={t("The tree buyers browse by. Only empty categories can be deleted.")} />
-      <Card>
+      <Card data-tour="category-form">
         <CardHeader><CardTitle>{t("Add a category")}</CardTitle></CardHeader>
         <CardContent>
           <form
@@ -89,7 +89,7 @@ export default function AdminCategoriesPage() {
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden" data-tour="list">
         {isLoading && <div className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>}
         {data && tree.length === 0 && <div className="p-4"><EmptyState icon={FolderTree} title={t("No categories yet")} /></div>}
         <ul className="divide-y">

@@ -49,7 +49,7 @@ export default function AdminReviewsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("Reviews")} description={t("Hide reviews that are abusive, off-topic or contain personal data. Hidden reviews stop counting toward the product rating.")} />
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3" data-tour="filters">
         <SearchForm placeholder={t("Search text, product or buyer email…")} onSearch={(search) => update({ search })} />
         <Select className="w-40" value={filters.hidden} onChange={(hidden) => update({ hidden })} options={VISIBILITY.map((o) => ({ ...o, label: t(o.label) }))} aria-label={t("Visibility")} />
       </div>
@@ -58,7 +58,7 @@ export default function AdminReviewsPage() {
       {data && data.data.length === 0 && <EmptyState icon={MessageSquareText} title={t("No reviews match")} />}
       <div className="space-y-3">
         {data?.data.map((r) => (
-          <Card key={r.id} className={`space-y-2 p-4 ${r.hidden ? "opacity-70" : ""}`}>
+          <Card data-tour="list-item" key={r.id} className={`space-y-2 p-4 ${r.hidden ? "opacity-70" : ""}`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">

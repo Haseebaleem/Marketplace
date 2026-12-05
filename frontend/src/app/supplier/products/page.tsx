@@ -72,7 +72,7 @@ export default function SupplierProductsPage() {
       )}
 
       {data && data.data.length > 0 && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="list">
           <Table>
             <THead>
               <TR>

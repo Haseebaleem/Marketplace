@@ -13,7 +13,17 @@ import { I18nProvider, useI18n } from "@/i18n/I18nProvider";
 function ThemedToaster() {
   const { resolved } = useTheme();
   const { dir } = useI18n();
-  return <Toaster position={dir === "rtl" ? "top-left" : "top-right"} dir={dir} theme={resolved} richColors closeButton />;
+  // Plain card toasts (white in light, dark in dark): the type shows in the icon's colour.
+  return (
+    <Toaster
+      position={dir === "rtl" ? "top-left" : "top-right"}
+      dir={dir}
+      theme={resolved}
+      closeButton
+      gap={10}
+      toastOptions={{ className: "app-toast" }}
+    />
+  );
 }
 
 export function AppProviders({ children, locale, currency }: { children: ReactNode; locale: Locale; currency: DisplayCurrency }) {

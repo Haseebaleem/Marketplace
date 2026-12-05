@@ -242,3 +242,14 @@ export const shipOrder: RequestHandler = async (req, res) => {
   );
   res.json({ order });
 };
+
+export const processOrder: RequestHandler = async (req, res) => {
+  const order = await orderService.startSupplierProcessing(currentUser(req), param(req, "id"), extractIp(req));
+  res.json({ order });
+};
+
+/** The seller can't fulfil their part: it is cancelled and the buyer refunded. */
+export const cancelOrder: RequestHandler = async (req, res) => {
+  const order = await orderService.cancelSupplierItems(currentUser(req), param(req, "id"), req.body.reason, extractIp(req));
+  res.json({ order });
+};

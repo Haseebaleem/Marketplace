@@ -4,6 +4,7 @@ import { Menu } from "lucide-react";
 import { ThemeToggle } from "@/components/common/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/store/ui.store";
+import { TourButton } from "@/features/tour/TourButton";
 import { useT } from "@/i18n/I18nProvider";
 import { UserMenu } from "./UserMenu";
 
@@ -17,6 +18,7 @@ export function Topbar({ title }: { title: string }) {
       </Button>
       <span className="text-sm font-medium text-muted-foreground">{t(title)}</span>
       <div className="ms-auto flex items-center gap-1">
+        <TourButton />
         <ThemeToggle />
         <UserMenu />
       </div>

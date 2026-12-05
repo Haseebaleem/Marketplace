@@ -153,6 +153,8 @@ interface FakeInvoice {
 const gateway = {
   invoices: new Map<string, FakeInvoice>(),
   refunds: [] as string[],
+  /** The amount sent with each refund; undefined means "all of it". */
+  refundAmounts: [] as Array<number | undefined>,
   failRefunds: false,
   created: [] as Array<Record<string, unknown>>,
   pay(invoiceId: string, amount?: number) {
@@ -186,6 +188,7 @@ const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit
   if (refund) {
     if (gateway.failRefunds) return json({ message: "down" }, 500);
     gateway.refunds.push(refund[1]!);
+    gateway.refundAmounts.push((JSON.parse(String(init?.body ?? "{}")) as { amount?: number }).amount);
     return json({ id: refund[1], status: "refunded" });
   }
   return json({ message: "unexpected" }, 404);
@@ -200,6 +203,7 @@ describe("Moyasar payments", () => {
     env.PAYMENT_PROVIDER = "moyasar";
     gateway.invoices.clear();
     gateway.refunds = [];
+    gateway.refundAmounts = [];
     gateway.failRefunds = false;
     gateway.created = [];
     vi.stubGlobal("fetch", fakeFetch);
@@ -288,6 +292,28 @@ describe("Moyasar payments", () => {
     expect(ok.body.order.status).toBe("CANCELLED");
     expect(gateway.refunds).toEqual([`pay_${invoiceId}`]);
     expect(ok.body.order.payments[0].status).toBe("REFUNDED");
+  });
+
+  it("refunds only one store's share when that store cancels, then the rest", async () => {
+    const other = await createUser("SUPPLIER");
+    const otherProduct = (await createProduct(other.id, cats.books.id, { price: 20, stock: 5 })).id;
+    const order = await placeOrder(buyer, [{ productId, quantity: 2 }, { productId: otherProduct, quantity: 1 }]);
+    await api().post(`/api/v1/orders/${order.id}/payment-session`).set(buyer.auth).send({ locale: "ar" });
+    const invoiceId = [...gateway.invoices.keys()].at(-1)!;
+    gateway.pay(invoiceId);
+    await api().post(`/api/v1/orders/${order.id}/payment-verify`).set(buyer.auth).expect(200);
+
+    const res = await api().post(`/api/v1/supplier/orders/${order.id}/cancel`).set(other.auth).send({ reason: "Out of stock" });
+    expect(res.status).toBe(200);
+    expect(gateway.refundAmounts).toEqual([2000]);
+    let payment = await prisma.payment.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(payment).toMatchObject({ status: "PAID", refundedAmount: 2000 });
+
+    const all = await api().post(`/api/v1/orders/${order.id}/cancel`).set(buyer.auth).send({});
+    expect(all.body.order.status).toBe("CANCELLED");
+    expect(gateway.refundAmounts).toEqual([2000, 11500]);
+    payment = await prisma.payment.findFirstOrThrow({ where: { orderId: order.id } });
+    expect(payment).toMatchObject({ status: "REFUNDED", refundedAmount: 13500 });
   });
 
   it("refunds through Moyasar when an admin refunds an order", async () => {

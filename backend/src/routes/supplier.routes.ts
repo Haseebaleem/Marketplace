@@ -3,8 +3,10 @@ import {
   productCreateBodySchema,
   productUpdateBodySchema,
   shipItemsSchema,
+  subOrderCancelSchema,
   supplierProfileUpdateSchema,
 } from "@marketplace/shared";
+import * as finance from "../controllers/finance.controller.js";
 import * as supplier from "../controllers/supplier.controller.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 import { requireVerifiedSeller } from "../middleware/identity.js";
@@ -28,4 +30,9 @@ export const supplierRoutes = Router()
 
   .get("/orders", supplier.listOrders)
   .get("/orders/:id", supplier.getOrder)
-  .post("/orders/:id/ship", validate(shipItemsSchema), supplier.shipOrder);
+  .post("/orders/:id/process", supplier.processOrder)
+  .post("/orders/:id/ship", validate(shipItemsSchema), supplier.shipOrder)
+  .post("/orders/:id/cancel", validate(subOrderCancelSchema), supplier.cancelOrder)
+
+  .get("/payouts", finance.supplierPayouts)
+  .get("/payouts/:id", finance.supplierPayout);

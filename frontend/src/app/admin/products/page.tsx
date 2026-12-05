@@ -70,7 +70,7 @@ function AdminProducts() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("Products")} description={t("Flagging hides a listing from the shop and every cart until you clear it.")} />
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3" data-tour="filters">
         <SearchForm placeholder={t("Search product or store…")} onSearch={(search) => update({ search })} />
         <Select className="w-44" value={filters.flagged} onChange={(flagged) => update({ flagged })} options={MODERATION.map((o) => ({ ...o, label: t(o.label) }))} aria-label={t("Moderation")} />
       </div>
@@ -79,7 +79,7 @@ function AdminProducts() {
       {isLoading && <Card className="space-y-3 p-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</Card>}
       {data && data.data.length === 0 && <EmptyState icon={Package} title={t("No products match")} />}
       {data && data.data.length > 0 && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="list">
           <Table>
             <THead>
               <TR>

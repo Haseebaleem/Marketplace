@@ -87,6 +87,7 @@ export const toPaymentView = (p: Payment): PaymentView => ({
   provider: p.provider,
   status: p.status,
   amount: fromCents(p.amount),
+  refundedAmount: fromCents(p.refundedAmount),
   currency: p.currency,
   method: p.method,
   failureNote: p.failureNote,
@@ -204,20 +205,26 @@ export const readInvoice = async (payment: Pick<Payment, "providerRef" | "amount
 };
 
 /**
- * Sends the money for an order back, if it was paid online. Called before an
- * order is cancelled or refunded; a failure stops the status change, so an
- * order is never marked refunded while the buyer's money is still held.
+ * Sends money for an order back, if it was paid online: `amount` halalas
+ * (one store's part) or whatever is left. Called before a status change; a
+ * failure stops it, so nothing is marked refunded while the buyer's money is
+ * still held.
  */
 export const refundOrderPayment = async (
   orderId: string,
   actor: { id: string } | null,
   ipAddress: string | null,
+  amount?: number,
 ): Promise<void> => {
   const paid = await prisma.payment.findFirst({ where: { orderId, status: "PAID" } });
   if (!paid) return; // mock or unpaid orders: nothing to send back
   if (paid.provider !== "moyasar" || !paid.paymentId) return;
+  const left = paid.amount - paid.refundedAmount;
+  const refund = Math.min(amount ?? left, left);
+  if (refund <= 0) return;
   try {
-    await moyasarApi.refund(paid.paymentId);
+    // Moyasar refunds everything when no amount is given.
+    await moyasarApi.refund(paid.paymentId, refund === paid.amount ? undefined : refund);
   } catch (err) {
     await createAuditLog({
       userId: actor?.id ?? null,
@@ -231,13 +238,17 @@ export const refundOrderPayment = async (
       ? new PaymentGatewayError("The refund could not be sent to the card. Nothing was changed; try again.")
       : err;
   }
-  await prisma.payment.update({ where: { id: paid.id }, data: { status: "REFUNDED" } });
+  const refundedAmount = paid.refundedAmount + refund;
+  await prisma.payment.update({
+    where: { id: paid.id },
+    data: { refundedAmount, ...(refundedAmount >= paid.amount ? { status: "REFUNDED" } : {}) },
+  });
   await createAuditLog({
     userId: actor?.id ?? null,
     action: "PAYMENT_REFUNDED",
     entityType: "Order",
     entityId: orderId,
-    metadata: { paymentId: paid.paymentId, amount: paid.amount },
+    metadata: { paymentId: paid.paymentId, amount: refund, refundedTotal: refundedAmount },
     ipAddress,
   });
 };
@@ -248,7 +259,7 @@ export const refundStrayPayment = async (payment: Payment, gatewayPaymentId: str
     await moyasarApi.refund(gatewayPaymentId);
     await prisma.payment.update({
       where: { id: payment.id },
-      data: { status: "REFUNDED", paymentId: gatewayPaymentId, failureNote: reason },
+      data: { status: "REFUNDED", refundedAmount: payment.amount, paymentId: gatewayPaymentId, failureNote: reason },
     });
   } catch (err) {
     // Money is held with no order to show for it: this needs a person.

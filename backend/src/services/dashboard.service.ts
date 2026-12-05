@@ -1,100 +1,72 @@
+import type { OrderStatus, SupplierEarnings } from "@marketplace/shared";
+import { REVENUE_STATUSES, fromCents, toCents } from "@marketplace/shared";
 import { prisma } from "../config/prisma.js";
+import { env } from "../config/env.js";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
-interface RevenueRow {
-  quantity: number;
-  productPrice: { toString: () => string };
-  order: { createdAt: Date };
+interface Money {
+  subtotal: { toFixed: (d: number) => string };
+  commissionAmount: { toFixed: (d: number) => string };
+  payoutAmount: { toFixed: (d: number) => string };
 }
 
-const sumOrderItems = (rows: RevenueRow[]): number =>
-  rows.reduce(
-    (acc, row) => acc + row.quantity * Number(row.productPrice.toString()),
-    0,
-  );
+const cents = (d: { toFixed: (d: number) => string }) => toCents(d.toFixed(2));
 
+const totals = (rows: Money[]) => ({
+  gross: fromCents(rows.reduce((n, r) => n + cents(r.subtotal), 0)),
+  commission: fromCents(rows.reduce((n, r) => n + cents(r.commissionAmount), 0)),
+  payout: fromCents(rows.reduce((n, r) => n + cents(r.payoutAmount), 0)),
+});
+
+/** Paid but still on its way: counts as pending earnings. */
+const IN_FLIGHT: readonly OrderStatus[] = ["PAID", "PROCESSING", "SHIPPED"];
+
+/** A seller's store at a glance. Everything is counted from their sub-orders. */
 export const getSupplierDashboard = async (supplierId: string) => {
-  // All six top-level queries are independent — run them concurrently so
-  // wall-clock cost is the slowest single query, not the sum.
   const since = new Date(Date.now() - THIRTY_DAYS_MS);
-  const [
-    totalProducts,
-    activeProducts,
-    distinctOrderIds,
-    distinctPendingShipmentOrderIds,
-    revenueRows,
-    recentOrderRows,
-  ] = await Promise.all([
+  const [totalProducts, activeProducts, totalOrders, pendingShipments, revenueRows, recent] = await Promise.all([
     prisma.product.count({ where: { supplierId } }),
     prisma.product.count({ where: { supplierId, active: true } }),
-    prisma.orderItem.findMany({
+    prisma.subOrder.count({ where: { supplierId } }),
+    // Paid parts waiting on this seller, whether or not they started preparing.
+    prisma.subOrder.count({ where: { supplierId, status: { in: ["PAID", "PROCESSING"] } } }),
+    prisma.subOrder.findMany({
+      where: { supplierId, status: { in: [...REVENUE_STATUSES] } },
+      select: { status: true, subtotal: true, commissionAmount: true, payoutAmount: true, createdAt: true },
+    }),
+    prisma.subOrder.findMany({
       where: { supplierId },
-      select: { orderId: true },
-      distinct: ["orderId"],
-    }),
-    prisma.orderItem.findMany({
-      where: {
-        supplierId,
-        shippedAt: null,
-        // Paid orders are waiting on this supplier too, not only PROCESSING ones.
-        order: { status: { in: ["PAID", "PROCESSING"] } },
-      },
-      select: { orderId: true },
-      distinct: ["orderId"],
-    }),
-    prisma.orderItem.findMany({
-      where: {
-        supplierId,
-        order: {
-          status: { in: ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"] },
-        },
-      },
-      select: {
-        quantity: true,
-        productPrice: true,
-        order: { select: { createdAt: true } },
-      },
-    }),
-    prisma.order.findMany({
-      where: { items: { some: { supplierId } } },
       orderBy: { createdAt: "desc" },
       take: 5,
       include: {
-        items: {
-          where: { supplierId },
-          select: {
-            id: true,
-            productName: true,
-            quantity: true,
-            productPrice: true,
-            shippedAt: true,
-          },
-        },
+        items: { select: { id: true, productName: true, quantity: true, productPrice: true, shippedAt: true } },
       },
     }),
   ]);
 
-  const allTime = sumOrderItems(revenueRows);
-  const last30Days = sumOrderItems(
-    revenueRows.filter((r) => r.order.createdAt >= since),
-  );
+  const earnings: SupplierEarnings = {
+    commissionRate: env.COMMISSION_RATE.toFixed(4),
+    earned: totals(revenueRows.filter((r) => r.status === "DELIVERED")),
+    pending: totals(revenueRows.filter((r) => IN_FLIGHT.includes(r.status))),
+  };
 
   return {
     totalProducts,
     activeProducts,
-    totalOrders: distinctOrderIds.length,
-    pendingShipments: distinctPendingShipmentOrderIds.length,
+    totalOrders,
+    pendingShipments,
     revenue: {
-      allTime: allTime.toFixed(2),
-      last30Days: last30Days.toFixed(2),
+      allTime: totals(revenueRows).gross,
+      last30Days: totals(revenueRows.filter((r) => r.createdAt >= since)).gross,
     },
-    recentOrders: recentOrderRows.map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      status: o.status,
-      createdAt: o.createdAt.toISOString(),
-      items: o.items.map((i) => ({
+    earnings,
+    recentOrders: recent.map((s) => ({
+      id: s.orderId,
+      orderNumber: s.number,
+      status: s.status,
+      createdAt: s.createdAt.toISOString(),
+      items: s.items.map((i) => ({
         id: i.id,
         productName: i.productName,
         quantity: i.quantity,

@@ -17,7 +17,7 @@ export default function SellerVerificationPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader title={t("Identity (Nafath)")} description={t("Verify your identity once to list products and receive orders.")} />
       <IdentityCard required />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3" data-tour="why-verify">
         {POINTS.map(({ icon: Icon, title, text }) => (
           <div key={title} className="space-y-2 rounded-xl border bg-card p-4">
             <Icon className="size-5 text-primary" />

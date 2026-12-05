@@ -54,7 +54,7 @@ function SupplierOrders() {
         <EmptyState icon={ShoppingBag} title={status ? t("No orders with this status") : t("No orders yet")} description={t("Orders appear here as soon as a buyer checks out.")} />
       )}
       {data && data.data.length > 0 && (
-        <Card className="overflow-hidden">
+        <Card className="overflow-hidden" data-tour="list">
           <Table>
             <THead>
               <TR>
@@ -62,14 +62,15 @@ function SupplierOrders() {
                 <TH className="hidden sm:table-cell">{t("Buyer")}</TH>
                 <TH className="hidden md:table-cell">{t("Placed")}</TH>
                 <TH>{t("Status")}</TH>
-                <TH className="text-end">{t("Your share")}</TH>
+                <TH className="text-end">{t("Sale")}</TH>
+                <TH className="hidden text-end lg:table-cell">{t("You receive")}</TH>
               </TR>
             </THead>
             <TBody>
               {data.data.map((o) => {
-                const needsShipping = (o.status === "PAID" || o.status === "PROCESSING") && !o.allShipped;
+                const needsShipping = o.status === "PAID" || o.status === "PROCESSING";
                 return (
-                  <TR key={o.id}>
+                  <TR key={o.subOrderId}>
                     <TD>
                       <Link href={`/supplier/orders/${o.id}`} className="num whitespace-nowrap font-medium hover:underline">{o.orderNumber}</Link>
                       <p className="text-xs text-muted-foreground">{tp(o.itemCount, "{count} item", "{count} items")}</p>
@@ -83,6 +84,7 @@ function SupplierOrders() {
                       </div>
                     </TD>
                     <TD className="num text-end font-medium"><bdi>{sar(o.supplierSubtotal)}</bdi></TD>
+                    <TD className="num hidden text-end text-success lg:table-cell"><bdi>{sar(o.payoutAmount)}</bdi></TD>
                   </TR>
                 );
               })}

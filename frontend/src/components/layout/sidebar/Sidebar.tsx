@@ -17,6 +17,7 @@ export function Sidebar({ nav, area }: { nav: NavArea; area: string }) {
   const t = useT();
   return (
     <aside
+      data-tour="sidebar"
       className={cn(
         "sticky top-0 hidden h-screen shrink-0 flex-col border-e bg-sidebar transition-[width] duration-200 lg:flex",
         collapsed ? "w-[68px]" : "w-64",

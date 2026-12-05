@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Banknote,
   BadgeCheck,
   FolderTree,
   Inbox,
@@ -7,6 +8,7 @@ import {
   MessageSquareText,
   Package,
   PackagePlus,
+  ReceiptText,
   ScrollText,
   ShieldCheck,
   ShoppingBag,
@@ -41,6 +43,7 @@ export const SUPPLIER_NAV: NavSection[] = [
     title: "Sales",
     items: [
       { href: "/supplier/orders", label: "Orders", icon: ShoppingBag },
+      { href: "/supplier/payouts", label: "Payouts", icon: Banknote },
       { href: "/supplier/store", label: "Store profile", icon: Store },
     ],
   },
@@ -65,6 +68,13 @@ export const ADMIN_NAV: NavSection[] = [
       { href: "/admin/products", label: "Products", icon: Package },
       { href: "/admin/categories", label: "Categories", icon: FolderTree },
       { href: "/admin/reviews", label: "Reviews", icon: MessageSquareText },
+    ],
+  },
+  {
+    title: "Finance",
+    items: [
+      { href: "/admin/payouts", label: "Seller payouts", icon: Banknote },
+      { href: "/admin/invoices", label: "E-invoices (ZATCA)", icon: ReceiptText },
     ],
   },
   {

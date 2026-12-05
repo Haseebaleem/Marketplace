@@ -70,14 +70,14 @@ export default function NewProductPage() {
             <ProductFields register={form.register} control={form.control} errors={form.formState.errors} />
           </CardContent>
         </Card>
-        <Card>
+        <Card data-tour="images">
           <CardHeader>
             <CardTitle>{t("Images")}</CardTitle>
             <CardDescription>{t("The first image is the cover. At least one is required.")}</CardDescription>
           </CardHeader>
           <CardContent><ImageUploader files={images} onChange={setImages} /></CardContent>
         </Card>
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2" data-tour="submit">
           <ButtonLink href="/supplier/products" variant="ghost">{t("Cancel")}</ButtonLink>
           <Button type="submit" variant="brand" loading={create.isPending}>{t("Create product")}</Button>
         </div>
